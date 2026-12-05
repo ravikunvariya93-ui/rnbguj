@@ -4,12 +4,27 @@ import "./globals.css";
 import 'leaflet/dist/leaflet.css';
 import MainLayout from "@/components/MainLayout";
 import AuthProvider from "@/components/AuthProvider";
+import PwaRegistration from "@/components/PwaRegistration";
 
 const inter = Inter({ subsets: ["latin"], display: "swap", preload: true });
 
 export const metadata: Metadata = {
   title: "Panchayat Road and Building Division, Bhavnagar",
   description: "Tender Management System for Panchayat Road and Building Division, Bhavnagar",
+  applicationName: "Panchayat R&B",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "Panchayat R&B",
+    statusBarStyle: "default",
+  },
+  icons: {
+    icon: { url: "/icons/favicon-32.png", type: "image/png", sizes: "32x32" },
+    apple: "/icons/apple-touch-icon.png",
+  },
+  other: {
+    "apple-mobile-web-app-capable": "yes",
+  },
 };
 
 export const viewport: Viewport = {
@@ -30,6 +45,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${inter.className} bg-slate-50 min-h-screen antialiased`}>
+        <PwaRegistration />
         <AuthProvider>
           <MainLayout>
             {children}
