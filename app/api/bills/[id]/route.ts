@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { timingSafeEqual } from 'crypto';
 import dbConnect from '@/lib/db';
 import Bill from '@/models/Bill';
 import { auth } from '@/auth';
@@ -6,11 +7,21 @@ import { getScopedSubDivision } from '@/lib/access';
 import { canAccessModuleServer } from '@/lib/accessServer';
 import { auditorCanAccessBill } from '@/lib/services/billAccess';
 import { isObjectId, sanitizeUpdate } from '@/lib/api/validation';
+import { BILL_DELETE_PASSWORD } from '@/lib/deletePassword';
 
 async function requireSession() {
     const session = await auth();
     if (!session?.user) return null;
     return session;
+}
+
+/** Constant-time comparison so the delete password cannot be guessed by timing. */
+function isValidDeletePassword(value: unknown): boolean {
+    if (typeof value !== 'string' || value.length === 0) return false;
+    const provided = Buffer.from(value);
+    const expected = Buffer.from(BILL_DELETE_PASSWORD);
+    if (provided.length !== expected.length) return false;
+    return timingSafeEqual(provided, expected);
 }
 
 export async function GET(
@@ -115,6 +126,13 @@ export async function DELETE(
         if (!/^[0-9a-fA-F]{24}$/.test(id)) {
             return NextResponse.json({ success: false, error: 'Invalid bill id' }, { status: 400 });
         }
+
+        // Deletion is guarded by a separate delete password (see lib/deletePassword.ts).
+        const body = await request.json().catch(() => null) as { deletePassword?: unknown } | null;
+        if (!isValidDeletePassword(body?.deletePassword)) {
+            return NextResponse.json({ success: false, error: 'Invalid delete password' }, { status: 403 });
+        }
+
         const auditorSubDivision = getScopedSubDivision(session?.user);
         if (auditorSubDivision) {
             const allowed = await auditorCanAccessBill(id, auditorSubDivision);

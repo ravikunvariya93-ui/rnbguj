@@ -21,6 +21,8 @@ void Package;
 
 import { auth } from '@/auth';
 import { getScopedSubDivision } from '@/lib/access';
+import { canAccessModuleServer } from '@/lib/accessServer';
+import BillDeleteButton from '@/components/BillDeleteButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,6 +56,14 @@ const getTender = (workOrderId: unknown): PopulatedTender | undefined => {
     return tender as PopulatedTender;
 };
 
+/** e.g. "2nd and Running Bill" — used by the table column and the delete dialog. */
+const getBillLabel = (row: Record<string, unknown>): string => {
+    const billNumber = typeof row.runningBillNumber === 'number' ? row.runningBillNumber : undefined;
+    const billType = typeof row.billType === 'string' ? row.billType : '';
+    const nth = billNumber === 1 ? 'st' : billNumber === 2 ? 'nd' : billNumber === 3 ? 'rd' : 'th';
+    return `${billNumber}${nth} and ${billType} Bill`;
+};
+
 interface Props {
     searchParams: Promise<ListPageSearchParams>;
 }
@@ -63,6 +73,7 @@ export default async function BillsPage({ searchParams }: Props) {
     const session = await auth();
     const auditorSubDivision = getScopedSubDivision(session?.user);
     const isAuditor = auditorSubDivision !== null;
+    const canDeleteBills = await canAccessModuleServer(session, 'bills');
 
     const params = await searchParams;
     
@@ -137,8 +148,7 @@ export default async function BillsPage({ searchParams }: Props) {
             render: (row) => {
                 const tender = getTender(row.workOrderId);
                 const packageId = tender?.packageId;
-                const nth = row.runningBillNumber === 1 ? 'st' : row.runningBillNumber === 2 ? 'nd' : row.runningBillNumber === 3 ? 'rd' : 'th';
-                const label = `${row.runningBillNumber}${nth} and ${row.billType} Bill`;
+                const label = getBillLabel(row);
                 return packageId ? (
                     <Link href={`/packages/${packageId}/bills/${row._id}/deduction`} className="text-emerald-700 hover:underline font-semibold" target="_blank" rel="noopener noreferrer">
                         {label}
@@ -206,6 +216,9 @@ export default async function BillsPage({ searchParams }: Props) {
                 <Link href={editHref} className="text-emerald-600 hover:text-emerald-900 p-1 transition-colors" title="Edit Item">
                     <Edit2 className="w-5 h-5" />
                 </Link>
+                {canDeleteBills && (
+                    <BillDeleteButton billId={String(row._id)} billLabel={getBillLabel(row)} />
+                )}
             </div>
         );
     };

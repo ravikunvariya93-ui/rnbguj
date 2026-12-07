@@ -219,12 +219,9 @@ export default function LOALetterClient({ packageData, tender, loa, agency }: LO
     const workMonths = loa.workDurationMonths || tender.workDurationMonths || (isRpc2Tender ? 8 : 12);
     
     const sdDate = new Date(timeLimitStartDate);
-    const estimatedAmount = Number(tender.estimatedAmount || tender.contractPrice || 0);
-    const dlpDays = estimatedAmount > 10000000
-        ? (workMonths * 30) + (36 * 30) + 30
-        : (workMonths * 30) + (12 * 30) + 30;
-    sdDate.setDate(sdDate.getDate() + dlpDays + 60);
-    const sdExpiryDateOutput = isNavagamAnkolaliTender ? '2030-02-10' : sdDate.toISOString().split('T')[0];
+    sdDate.setMonth(sdDate.getMonth() + workMonths);
+    sdDate.setDate(sdDate.getDate() + 60);
+    const sdExpiryDateOutput = sdDate.toISOString().split('T')[0];
 
     // Calculate Additional Security Expiry (Time Limit Start Date + Work Duration + 28 days)
     const addDate = new Date(timeLimitStartDate);
@@ -324,7 +321,12 @@ export default function LOALetterClient({ packageData, tender, loa, agency }: LO
 
                     {/* Paragraph 2 - Guarantees and Deadlines instructions */}
                     <div style={{ textAlign: 'justify', textIndent: '3em', marginBottom: '4px', fontSize: '14px', lineHeight: '1.5' }}>
-                        You are requested to furnish performance security, in the form detailed in para 34.1 of ITB for an amount equivalent to <span style={{ fontWeight: 'bold' }}>Rs.{securityDeposit.toLocaleString('en-IN')}/-</span> (5% of contract price), <span style={{ fontWeight: 'bold' }}>Rs.{stampDuty.toLocaleString('en-IN')}/-</span> Stamp Duty and <span style={{ fontWeight: 'bold' }}>Rs.300/-</span> Stamp for Agreement within 10 days of the receipt of this letter of acceptance up to beyond 60 days from the date of expiry of defects Liability period i.e. up to Date.<span style={{ fontWeight: 'bold' }}>{formatDateToOutput(sdExpiryDateOutput)}</span>{additionalSecurity > 0 ? <> and the Additional Performance Security for an amount equivalent to <span style={{ fontWeight: 'bold' }}>Rs.{additionalSecurity.toLocaleString('en-IN')}/-</span> shall be valid beyond 28 (twenty-eight) days of Project Completion Date i.e. up to Date.<span style={{ fontWeight: 'bold' }}>{formatDateToOutput(addExpiryDateOutput)}</span></> : null} and sign the contract, failing which action as stated in Para 34.3 of ITB will be taken.
+                        You are requested to furnish performance security, in the form detailed in para 34.1 of ITB for an amount equivalent to <span style={{ fontWeight: 'bold' }}>Rs.{securityDeposit.toLocaleString('en-IN')}/-</span> (5% of contract price), <span style={{ fontWeight: 'bold' }}>Rs.{stampDuty.toLocaleString('en-IN')}/-</span> Stamp Duty and <span style={{ fontWeight: 'bold' }}>Rs.300/-</span> Stamp for Agreement within 10 days of the receipt of this letter of acceptance up to beyond 60 (Sixty) days from the stipulated date of completion of the project i.e. up to Date.<span style={{ fontWeight: 'bold' }}>{formatDateToOutput(sdExpiryDateOutput)}</span>{additionalSecurity > 0 ? <> and the Additional Performance Security for an amount equivalent to <span style={{ fontWeight: 'bold' }}>Rs.{additionalSecurity.toLocaleString('en-IN')}/-</span> shall be valid beyond 28 (twenty-eight) days of Project Completion Date i.e. up to Date.<span style={{ fontWeight: 'bold' }}>{formatDateToOutput(addExpiryDateOutput)}</span></> : null} and sign the contract, failing which action as stated in Para 34.3 of ITB will be taken.
+                    </div>
+
+                    {/* Performance Security Refund Clause */}
+                    <div style={{ textAlign: 'justify', textIndent: '3em', marginBottom: '8px', fontSize: '14px', lineHeight: '1.5' }}>
+                        Performance and Additional Performance Security shall become refundable/releasable within 15 days after certified project completion date subject to fulfilment of contractual obligation and settlement of all dues and claims.
                     </div>
 
                     {/* Executive Engineer Signature Block */}

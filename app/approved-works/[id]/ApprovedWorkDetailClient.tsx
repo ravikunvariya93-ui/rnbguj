@@ -1056,10 +1056,19 @@ export default function ApprovedWorkDetailClient({
 
     const handleDeleteBill = async (id: string) => {
         if (!confirm('Are you sure you want to delete this bill?')) return;
+        const deletePassword = window.prompt('Enter the delete password to confirm deletion:');
+        if (!deletePassword) return;
         setLoading(true);
         try {
-            const res = await fetch(`/api/bills/${id}`, { method: 'DELETE' });
-            if (!res.ok) throw new Error('Failed to delete bill.');
+            const res = await fetch(`/api/bills/${id}`, {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ deletePassword }),
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => null);
+                throw new Error(data?.error || 'Failed to delete bill.');
+            }
             showToast('success', 'Bill deleted.');
             router.refresh();
         } catch (err: unknown) {
