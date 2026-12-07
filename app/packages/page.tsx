@@ -111,15 +111,16 @@ export default async function PackagesListPage({ searchParams }: Props) {
         });
         filterLabels.push('Work Type: Pending');
     } else if (params.workType) {
-        const worksInWorkType = await ApprovedWork.find({ workType: params.workType }).select('workName').lean();
+        const selectedWorkTypes = params.workType.split(',').filter(Boolean);
+        const worksInWorkType = await ApprovedWork.find({ workType: { $in: selectedWorkTypes } }).select('workName').lean();
         const workNamesInWorkType = worksInWorkType.map((aw) => aw.workName).filter(Boolean);
         andConditions.push({
             $or: [
-                { workType: params.workType },
+                { workType: { $in: selectedWorkTypes } },
                 { 'works.workName': { $in: workNamesInWorkType } }
             ]
         });
-        filterLabels.push(`Work Type: ${params.workType}`);
+        filterLabels.push(`Work Type: ${selectedWorkTypes.join(', ')}`);
     }
 
     if (params.budgetHead === 'Pending') {

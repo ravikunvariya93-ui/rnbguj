@@ -6,12 +6,15 @@ import LOA from '@/models/LOA';
 import WorkOrder from '@/models/WorkOrder';
 import Package from '@/models/Package';
 import ApprovedWork from '@/models/ApprovedWork';
+import TechnicalSanction from '@/models/TechnicalSanction';
+import DTP from '@/models/DTP';
 import DataTable from '@/components/DataTable';
 import Badge, { toneForTenderStatus } from '@/components/ui/Badge';
 import SearchBar from '@/components/SearchBar';
-import TasksCard from '@/components/TasksCard';
 import { Search } from 'lucide-react';
 import { formatShortDate } from '@/lib/dateUtils';
+import { getScopedSubDivision } from '@/lib/access';
+import { auth } from '@/auth';
 import type { Column } from '@/lib/types';
 import Link from 'next/link';
 
@@ -34,6 +37,7 @@ interface PkgWorkEntry {
 interface PkgDoc {
     _id: LeanId;
     packageName?: string;
+    workType?: string;
     works?: PkgWorkEntry[];
     [key: string]: unknown;
 }
@@ -85,6 +89,16 @@ interface SearchApprovedWorkDoc {
     workName?: string;
     [key: string]: unknown;
 }
+interface TsNameDoc {
+    workName?: string;
+    [key: string]: unknown;
+}
+interface DtpDoc {
+    tsId?: LeanId | string | null;
+    dtpApprovalDate?: unknown;
+    tenderAmount?: number;
+    [key: string]: unknown;
+}
 export default async function Home({ searchParams }: Props) {
     await dbConnect();
 
@@ -92,17 +106,167 @@ export default async function Home({ searchParams }: Props) {
 
     const searchQuery = params.search?.trim();
 
-    // Packages are needed for search-result mapping.
-    const needPackages = Boolean(searchQuery);
+    const session = await auth();
+    const auditorSubDivision = getScopedSubDivision(session?.user);
+    const approvedWorkFilter: Record<string, unknown> = { workType: { $in: ['Road', 'Structure'] } };
+    if (auditorSubDivision) {
+        approvedWorkFilter.subDivision = { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') };
+    }
 
     const [
-        allPackages
+        allPackages,
+        allApprovedWorks,
+        allTechnicalSanctions,
+        allDTPs,
+        allTenders,
+        allApprovals,
+        allLOAs,
+        allWorkOrders
     ] = await Promise.all([
-        needPackages ? Package.find({}).select('_id packageName works.workName').lean() : Promise.resolve([])
+        Package.find({}).select('_id packageName workType works.workName').lean(),
+        ApprovedWork.find(approvedWorkFilter as unknown as Parameters<typeof ApprovedWork.find>[0]).select('_id workName').lean(),
+        TechnicalSanction.find({}).select('workName').lean(),
+        DTP.find({}).select('tsId dtpApprovalDate tenderAmount').lean(),
+        Tender.find({}).select('_id packageId proposalDate tenderApprovalDate acceptanceLetterDate workOrderDate estimatedAmount contractPrice cancelled').lean(),
+        Approval.find({}).select('tenderId proposalDate tenderApprovalDate notRequired').lean(),
+        LOA.find({}).select('_id tenderId acceptanceLetterDate').lean(),
+        WorkOrder.find({}).select('loaId workOrderDate').lean()
     ]);
 
     // Normalize strings for fuzzy matching
     const normalizeString = (str: string | null | undefined) => (str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+    const tsCountMap: Record<string, number> = {};
+    (allTechnicalSanctions as unknown as TsNameDoc[]).forEach((ts) => {
+        const name = normalizeString(ts.workName);
+        tsCountMap[name] = (tsCountMap[name] || 0) + 1;
+    });
+
+    const pendingTSIds = new Set<string>();
+    (allApprovedWorks as unknown as SearchApprovedWorkDoc[]).forEach((work) => {
+        const safeName = normalizeString(work.workName);
+        if (tsCountMap[safeName] > 0) {
+            tsCountMap[safeName]--;
+        } else {
+            pendingTSIds.add(work._id.toString());
+        }
+    });
+
+    const packagesWithDTP = new Set<string>();
+    (allDTPs as unknown as DtpDoc[]).forEach((dtp) => {
+        if (dtp.tsId) packagesWithDTP.add(String(dtp.tsId));
+    });
+
+    const packagesWithTender = new Set<string>();
+    (allTenders as unknown as TenderDoc[]).forEach((tender) => {
+        if (tender.packageId) packagesWithTender.add(String(tender.packageId));
+    });
+
+    const roadStructureWorkNames = new Set(
+        (allApprovedWorks as unknown as SearchApprovedWorkDoc[])
+            .map((work) => normalizeString(work.workName))
+            .filter(Boolean)
+    );
+    const isRoadOrStructurePackage = (pkg: PkgDoc) =>
+        ['Road', 'Structure'].includes(pkg.workType || '') ||
+        Boolean(pkg.works?.some((work) => work.workName && roadStructureWorkNames.has(normalizeString(work.workName))));
+
+    const hasValue = (value: unknown) => value !== null && value !== undefined;
+
+    const approvalByTenderId = new Map(
+        (allApprovals as unknown as ApprovalDoc[])
+            .filter((approval) => approval.tenderId)
+            .map((approval) => [String(approval.tenderId), approval])
+    );
+    const approvalsWithProposal = new Set<string>();
+    const approvalsWithApproval = new Set<string>();
+    (allApprovals as unknown as ApprovalDoc[]).forEach((approval) => {
+        if (!approval.tenderId) return;
+        const tenderId = String(approval.tenderId);
+        if (hasValue(approval.proposalDate) || approval.notRequired === true) approvalsWithProposal.add(tenderId);
+        if (hasValue(approval.tenderApprovalDate) || approval.notRequired === true) approvalsWithApproval.add(tenderId);
+    });
+
+    const tenderIdsWithProposal = new Set<string>();
+    const tenderIdsWithApproval = new Set<string>();
+    const lowPriceTenderIds = new Set<string>();
+    const tenderIdsWithLoa = new Set<string>();
+    const tenderIdsWithWorkOrder = new Set<string>();
+    (allTenders as unknown as TenderDoc[]).forEach((tender) => {
+        const id = String(tender._id);
+        if (hasValue(tender.proposalDate)) tenderIdsWithProposal.add(id);
+        if (hasValue(tender.tenderApprovalDate)) tenderIdsWithApproval.add(id);
+        if (hasValue(tender.acceptanceLetterDate)) tenderIdsWithLoa.add(id);
+        if (hasValue(tender.workOrderDate)) tenderIdsWithWorkOrder.add(id);
+
+        const estimated = Number(tender.estimatedAmount);
+        const contractPrice = Number(tender.contractPrice);
+        if ((hasValue(tender.estimatedAmount) && estimated > 0 && estimated < 5000000) ||
+            (!hasValue(tender.estimatedAmount) && hasValue(tender.contractPrice) && contractPrice > 0 && contractPrice < 5000000)) {
+            lowPriceTenderIds.add(id);
+        }
+    });
+    const tendersApprovedForLoa = new Set([...tenderIdsWithApproval, ...approvalsWithApproval, ...lowPriceTenderIds]);
+
+    const loaIdsWithWorkOrder = new Set<string>();
+    (allWorkOrders as unknown as WorkOrderDoc[]).forEach((workOrder) => {
+        if (workOrder.loaId) loaIdsWithWorkOrder.add(String(workOrder.loaId));
+    });
+
+    (allLOAs as unknown as LoaDoc[]).forEach((loa) => {
+        if (!loa.tenderId) return;
+        const tenderId = String(loa.tenderId);
+        tenderIdsWithLoa.add(tenderId);
+        if (loaIdsWithWorkOrder.has(String(loa._id))) tenderIdsWithWorkOrder.add(tenderId);
+    });
+
+    const packageById = new Map((allPackages as unknown as PkgDoc[]).map((pkg) => [String(pkg._id), pkg]));
+    const scopedTenders = (allTenders as unknown as TenderDoc[]).filter((tender) => {
+        const pkg = tender.packageId ? packageById.get(String(tender.packageId)) : null;
+        return Boolean(pkg && isRoadOrStructurePackage(pkg));
+    });
+    const requiresApproval = (tender: TenderDoc) => {
+        const estimated = Number(tender.estimatedAmount);
+        const contractPrice = Number(tender.contractPrice);
+        return (hasValue(tender.estimatedAmount) && estimated >= 5000000) ||
+            (!hasValue(tender.estimatedAmount) && (!hasValue(tender.contractPrice) || contractPrice >= 5000000));
+    };
+
+    const summaryStats = { tsPending: 0, dtpPending: 0, pendingTender: 0, pendingProposal: 0, pendingApproval: 0, pendingLoa: 0, pendingWorkOrder: 0 };
+    (allApprovedWorks as unknown as SearchApprovedWorkDoc[]).forEach((work) => {
+        if (pendingTSIds.has(work._id.toString())) summaryStats.tsPending++;
+    });
+    summaryStats.dtpPending = (allPackages as unknown as PkgDoc[]).filter(
+        (pkg) => isRoadOrStructurePackage(pkg) && !packagesWithDTP.has(pkg._id.toString())
+    ).length;
+    summaryStats.pendingTender = (allPackages as unknown as PkgDoc[]).filter(
+        (pkg) => isRoadOrStructurePackage(pkg) && !packagesWithTender.has(pkg._id.toString())
+    ).length;
+    scopedTenders.forEach((tender) => {
+        if (tender.cancelled === true) return;
+        const id = String(tender._id);
+        if (!hasValue(tender.proposalDate) && !approvalsWithProposal.has(id) && requiresApproval(tender)) summaryStats.pendingProposal++;
+        const approval = approvalByTenderId.get(id);
+        const hasProposal = hasValue(tender.proposalDate) || Boolean(approval && hasValue(approval.proposalDate));
+        const hasApproval = hasValue(tender.tenderApprovalDate) || Boolean(approval && hasValue(approval.tenderApprovalDate));
+        if (hasProposal && !hasApproval) summaryStats.pendingApproval++;
+        if (tendersApprovedForLoa.has(id) && !tenderIdsWithLoa.has(id)) summaryStats.pendingLoa++;
+        if (tenderIdsWithLoa.has(id) && !tenderIdsWithWorkOrder.has(id)) summaryStats.pendingWorkOrder++;
+    });
+
+    const approvedWorksLink = '/approved-works?workType=Road%2CStructure';
+    const summaryCards = [
+        { label: 'TS Pending', value: summaryStats.tsPending, href: `${approvedWorksLink}&filter=pending`, tone: 'amber' as const },
+        { label: 'DTP Pending', value: summaryStats.dtpPending, href: '/packages?filter=pending_dtp&workType=Road%2CStructure', tone: 'amber' as const },
+        { label: 'Pending Tender', value: summaryStats.pendingTender, href: '/packages?filter=pending_tender&workType=Road%2CStructure', tone: 'amber' as const },
+        { label: 'Pending Proposal', value: summaryStats.pendingProposal, href: '/tenders?filter=pending_proposal&workType=Road%2CStructure', tone: 'amber' as const },
+        { label: 'Pending Approval', value: summaryStats.pendingApproval, href: '/tenders?filter=pending_approval&workType=Road%2CStructure', tone: 'amber' as const },
+        { label: 'Pending LOA', value: summaryStats.pendingLoa, href: '/tenders?filter=pending_loa&workType=Road%2CStructure', tone: 'amber' as const },
+        { label: 'Pending Work Order', value: summaryStats.pendingWorkOrder, href: '/tenders?filter=pending_work_order&workType=Road%2CStructure', tone: 'amber' as const }
+    ];
+    const statToneClasses: Record<'amber', string> = {
+        amber: 'border-amber-200 text-amber-700'
+    };
 
     const searchApprovedWorksColumns: Column[] = [
         { 
@@ -407,8 +571,26 @@ export default async function Home({ searchParams }: Props) {
                     </div>
                 )}
 
-                {/* My Tasks — rendered last so it never sits between the search box and its results */}
-                <TasksCard />
+                {/* Pending Works Summary */}
+                <div className="bg-white p-6 shadow-sm rounded-xl border border-slate-100 space-y-4">
+                    <div className="flex flex-col gap-1">
+                        <h2 className="text-lg font-bold text-slate-800 tracking-tight">Pending Works Summary</h2>
+                        <p className="text-xs text-slate-500 font-medium">Road and Structure works and packages only</p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                        {summaryCards.map((card) => (
+                            <Link
+                                key={card.label}
+                                href={card.href}
+                                className={`flex flex-col gap-1 rounded-xl border p-4 transition-colors hover:bg-slate-50 ${statToneClasses[card.tone]}`}
+                            >
+                                <span className="text-xs font-semibold text-slate-500 leading-snug">{card.label}</span>
+                                <span className="text-2xl font-black tabular-nums">{card.value.toLocaleString('en-IN')}</span>
+                                <span className="text-[11px] font-medium text-slate-400">View details</span>
+                            </Link>
+                        ))}
+                    </div>
+                </div>
 
             </div>
         </div>
