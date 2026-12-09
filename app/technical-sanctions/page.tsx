@@ -38,13 +38,13 @@ export default async function TechnicalSanctionsListPage({ searchParams }: Props
 
     if (isAuditor && auditorSubDivision) {
         const worksInAuditorSubDiv = await ApprovedWork.find({
-            subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') }
+            subDivision: auditorSubDivision
         }).select('workName').lean();
         const workNamesInSubDiv = worksInAuditorSubDiv.map((aw) => aw.workName).filter(Boolean);
 
         const packagesInSubDiv = await Package.find({
             $or: [
-                { subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } },
+                { subDivision: auditorSubDivision },
                 { 'works.workName': { $in: workNamesInSubDiv } }
             ]
         }).select('works').lean();

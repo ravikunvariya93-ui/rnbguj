@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import dbConnect from '@/lib/db';
+import { timed } from '@/lib/perf';
 import Tender from '@/models/Tender';
 import Approval from '@/models/Approval';
 import LOA from '@/models/LOA';
@@ -25,6 +26,7 @@ interface Props {
         page?: string;
         limit?: string;
         search?: string;
+        debugPerf?: string;
     }>;
 }
 
@@ -100,17 +102,18 @@ interface DtpDoc {
     [key: string]: unknown;
 }
 export default async function Home({ searchParams }: Props) {
-    await dbConnect();
-
     const params = await searchParams;
+    const debugPerf = params.debugPerf === '1';
+
+    await timed('dbConnect', dbConnect, debugPerf);
 
     const searchQuery = params.search?.trim();
 
-    const session = await auth();
+    const session = await timed('auth', () => auth(), debugPerf);
     const auditorSubDivision = getScopedSubDivision(session?.user);
     const approvedWorkFilter: Record<string, unknown> = { workType: { $in: ['Road', 'Structure'] } };
     if (auditorSubDivision) {
-        approvedWorkFilter.subDivision = { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') };
+        approvedWorkFilter.subDivision = auditorSubDivision;
     }
 
     const [
@@ -122,7 +125,7 @@ export default async function Home({ searchParams }: Props) {
         allApprovals,
         allLOAs,
         allWorkOrders
-    ] = await Promise.all([
+    ] = await timed('dashboard queries', () => Promise.all([
         Package.find({}).select('_id packageName workType works.workName').lean(),
         ApprovedWork.find(approvedWorkFilter as unknown as Parameters<typeof ApprovedWork.find>[0]).select('_id workName').lean(),
         TechnicalSanction.find({}).select('workName').lean(),
@@ -131,7 +134,7 @@ export default async function Home({ searchParams }: Props) {
         Approval.find({}).select('tenderId proposalDate tenderApprovalDate notRequired').lean(),
         LOA.find({}).select('_id tenderId acceptanceLetterDate').lean(),
         WorkOrder.find({}).select('loaId workOrderDate').lean()
-    ]);
+    ]), debugPerf);
 
     // Normalize strings for fuzzy matching
     const normalizeString = (str: string | null | undefined) => (str || '').trim().toLowerCase().replace(/\s+/g, ' ');

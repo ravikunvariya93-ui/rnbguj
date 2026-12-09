@@ -123,13 +123,13 @@ function DataTableInner<TRow extends { _id?: unknown; [key: string]: unknown }>(
                       : ((row[col.key] as React.ReactNode) ?? '-');
 
                     return (
-                      <td key={col.key} className={cellClass} style={colStyle}>
+                      <td key={col.key} data-label={col.label} className={cellClass} style={colStyle}>
                         {content}
                       </td>
                     );
                   })}
                   {actions && (
-                    <td className="px-2 py-1.5 whitespace-nowrap text-right">
+                    <td data-label="Actions" className="px-2 py-1.5 whitespace-nowrap text-right">
                       {actions(row, index)}
                     </td>
                   )}

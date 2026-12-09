@@ -83,7 +83,7 @@ export default async function BillsPage({ searchParams }: Props) {
     // If auditor, find WorkOrder IDs that belong to their subDivision (via Package.subDivision)
     if (isAuditor && auditorSubDivision) {
         const packageIds = await Package.find({
-            subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') }
+            subDivision: auditorSubDivision
         }).distinct('_id');
         const tenderIds = await Tender.find({ packageId: { $in: packageIds } } as unknown as Parameters<typeof Tender.find>[0]).distinct('_id');
         const loaIds = await LOA.find({ tenderId: { $in: tenderIds } }).distinct('_id');
@@ -99,7 +99,7 @@ export default async function BillsPage({ searchParams }: Props) {
         };
         // Restrict to auditor's subDivision if applicable
         if (isAuditor && auditorSubDivision) {
-            packageSearchFilter.subDivision = { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') };
+            packageSearchFilter.subDivision = auditorSubDivision;
         }
         matchingPackageIds = await Package.find(packageSearchFilter as unknown as Parameters<typeof Package.find>[0]).distinct('_id');
 

@@ -75,7 +75,7 @@ export async function buildDashboardFilter(params: ListPageSearchParams): Promis
     return { hasFilter: false };
 }
 
-export const SHOW_ALL_LIMIT = 100000;
+export const SHOW_ALL_LIMIT = 1000;
 
 export function parsePagination(params: { page?: string; limit?: string }): {
     page: number;

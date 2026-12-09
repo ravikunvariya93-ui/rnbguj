@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import dbConnect from '@/lib/db';
+import { timed } from '@/lib/perf';
 import Tender from '@/models/Tender';
 import LOA from '@/models/LOA';
 import Approval from '@/models/Approval';
@@ -102,15 +103,16 @@ interface Props {
 }
 
 export default async function TendersListPage({ searchParams }: Props) {
-    await dbConnect();
-    const session = await auth();
+    const params = await searchParams;
+    const debugPerf = params.debugPerf === '1';
+
+    await timed('dbConnect', dbConnect, debugPerf);
+    const session = await timed('auth', () => auth(), debugPerf);
     const auditorSubDivision = getScopedSubDivision(session?.user);
     const isAuditor = auditorSubDivision !== null;
 
-    const params = await searchParams;
-
     // Fetch agencies, years, sub-divisions, work types, approved works, and building types for inference
-    const [rawAgencies, years, rawSubDivisions, rawWorkTypesAw, rawWorkTypesPkg, allApprovedWorks, rawBuildingTypesAw, rawBuildingTypesPkg, rawBudgetHeadsAw, rawBudgetHeadsPkg] = await Promise.all([
+    const [rawAgencies, years, rawSubDivisions, rawWorkTypesAw, rawWorkTypesPkg, allApprovedWorks, rawBuildingTypesAw, rawBuildingTypesPkg, rawBudgetHeadsAw, rawBudgetHeadsPkg] = await timed('filter metadata', () => Promise.all([
         Agency.find({}).select('name mobileNo').sort({ name: 1 }).lean(),
         Tender.distinct('tenderNoticeYear') as Promise<string[]>,
         Package.distinct('subDivision') as Promise<string[]>,
@@ -121,7 +123,7 @@ export default async function TendersListPage({ searchParams }: Props) {
         Package.distinct('buildingType') as Promise<string[]>,
         ApprovedWork.distinct('budgetHead') as Promise<string[]>,
         Package.distinct('budgetHead') as Promise<string[]>
-    ]);
+    ]), debugPerf);
     const agencies = rawAgencies.map((a) => ({
         ...a,
         _id: a._id.toString()
@@ -282,6 +284,20 @@ export default async function TendersListPage({ searchParams }: Props) {
         };
         query.cancelled = { $ne: true };
         filterLabels.push("Pending Work Order");
+    } else if (params.filter === 'work_order_given') {
+        const loaWithWorkOrder = await WorkOrder.find().distinct('loaId');
+        const tendersWithWorkOrderDocs = await LOA.find({ _id: { $in: loaWithWorkOrder } } as unknown as Parameters<typeof LOA.find>[0]).distinct('tenderId');
+        const tendersWithWorkOrderDate = await Tender.find({ workOrderDate: { $ne: null } }).distinct('_id');
+        const tendersWithWorkOrder = Array.from(new Set([
+            ...tendersWithWorkOrderDocs.map(toIdStr),
+            ...tendersWithWorkOrderDate.map(toIdStr)
+        ]));
+        query._id = {
+            ...((query._id ?? {}) as Record<string, unknown>),
+            $in: tendersWithWorkOrder
+        };
+        query.cancelled = { $ne: true };
+        filterLabels.push("Work Order Given");
     }
 
     // ── Date sub-filter (From/To) under the status tabs ────────────────────
@@ -379,11 +395,11 @@ export default async function TendersListPage({ searchParams }: Props) {
     const packageFilters: MongoFilter[] = [];
 
     if (isAuditor && auditorSubDivision) {
-        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } }).select('workName').lean();
+        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: auditorSubDivision }).select('workName').lean();
         const workNames = worksInAuditorSubDiv.map((aw) => aw.workName).filter(Boolean);
         packageFilters.push({
             $or: [
-                { subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } },
+                { subDivision: auditorSubDivision },
                 { 'works.workName': { $in: workNames } }
             ]
         });
@@ -845,6 +861,16 @@ export default async function TendersListPage({ searchParams }: Props) {
                     }`}
                 >
                     Pending Work Order
+                </Link>
+                <Link
+                    href={tabHref('work_order_given')}
+                    className={`inline-flex items-center px-4 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                        params.filter === 'work_order_given'
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white border border-transparent shadow-sm'
+                            : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
+                    }`}
+                >
+                    Work Order Given
                 </Link>
             </div>
             <div className="mb-6">

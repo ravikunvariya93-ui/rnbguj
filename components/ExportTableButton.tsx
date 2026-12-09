@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import { utils, writeFile } from 'xlsx';
 import { Download, Loader2 } from 'lucide-react';
 
 interface ExportTableButtonProps {
@@ -14,8 +13,9 @@ export default function ExportTableButton({ tableId, filename = "Export.xlsx" }:
 
     const handleExport = () => {
         setIsExporting(true);
-        setTimeout(() => {
+        setTimeout(async () => {
             try {
+                const { utils, writeFile } = await import('xlsx');
                 const table = document.getElementById(tableId);
                 if (table) {
                     // Clone the table to strip links without modifying the rendered DOM

@@ -39,7 +39,7 @@ export async function getAuditorWorkOrderIds(auditorSubDivision: string): Promis
   // through FilterQuery assertions because the repo's strict Mongoose types
   // reject cross-copy ObjectId/string inputs at compile time.
   const packageIds: string[] = (await Package.find({
-    subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') },
+    subDivision: auditorSubDivision,
   }).distinct('_id')).map(String);
   const tenderIds: string[] = (await Tender.find(
     { packageId: { $in: packageIds } } as unknown as TenderFilter,

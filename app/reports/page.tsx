@@ -1,5 +1,6 @@
 import { Suspense, type ComponentProps } from 'react';
 import dbConnect from '@/lib/db';
+import { timed } from '@/lib/perf';
 import ApprovedWork from '@/models/ApprovedWork';
 import Agency from '@/models/Agency';
 import Package from '@/models/Package';
@@ -67,6 +68,7 @@ interface Props {
         loadMaster?: string;
         woWeek?: string;
         woWeeks?: string;
+        debugPerf?: string;
     }>;
 }
 
@@ -144,12 +146,13 @@ interface WeeklyWorkOrder {
 type MongoFilter = Record<string, unknown>;
 
 export default async function ReportsPage({ searchParams }: Props) {
-    await dbConnect();
-    const session = await auth();
+    const params = await searchParams;
+    const debugPerf = params.debugPerf === '1';
+
+    await timed('dbConnect', dbConnect, debugPerf);
+    const session = await timed('auth', () => auth(), debugPerf);
     const auditorSubDivision = getScopedSubDivision(session?.user);
     const isAuditor = auditorSubDivision !== null;
-
-    const params = await searchParams;
 
     const getQueryString = (overrides: Record<string, string | null>) => {
         const newParams = new URLSearchParams();
@@ -195,7 +198,7 @@ export default async function ReportsPage({ searchParams }: Props) {
         approvedWorkQuery.workType = { $in: activeWorkTypes };
     }
     if (isAuditor && auditorSubDivision) {
-        approvedWorkQuery.subDivision = { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') };
+        approvedWorkQuery.subDivision = auditorSubDivision;
     }
 
     const filterLabelText = !shouldFilter ? 'All' : activeWorkTypes.length === 0 ? 'None' : activeWorkTypes.join(', ');
@@ -219,7 +222,7 @@ export default async function ReportsPage({ searchParams }: Props) {
         masterWorkOrders,
         allApprovedWorkNames,
         allAgencies
-    ] = await Promise.all([
+    ] = await timed('report queries', () => Promise.all([
         ApprovedWork.distinct('workType').then((r: unknown) => r as string[]),
         loadSummary ? ApprovedWork.find(approvedWorkQuery as unknown as Parameters<typeof ApprovedWork.find>[0]).select('_id workName approvalYear workType').lean() : Promise.resolve([]),
         loadSummary ? Package.find({}).select('_id packageName works.workName').lean() : Promise.resolve([]),
@@ -235,7 +238,7 @@ export default async function ReportsPage({ searchParams }: Props) {
         loadMaster ? WorkOrder.find({}).lean() : Promise.resolve([]),
         loadMaster ? ApprovedWork.distinct('workName').then((r: unknown) => r as string[]) : Promise.resolve([]),
         loadMaster ? Agency.find({}).select('name mobileNo').lean() : Promise.resolve([])
-    ]);
+    ]), debugPerf);
 
     const workTypes = Array.from(new Set([...PREDEFINED_WORK_TYPES, ...distinctWorkTypes])).filter(Boolean).sort();
 
@@ -247,6 +250,7 @@ export default async function ReportsPage({ searchParams }: Props) {
     // Joins every collection of the work pipeline into one flat row per
     // approved work: AW → TS → Package → DTP → Tender → Approval → LOA → WO.
     let serializedMasterWorks: MasterRow[] = [];
+    let masterTruncated = false;
     if (loadMaster) {
         const tsMap = new Map<string, Record<string, unknown>>();
         (masterTS as unknown as Record<string, unknown>[]).forEach((ts: Record<string, unknown>) => {
@@ -467,7 +471,9 @@ export default async function ReportsPage({ searchParams }: Props) {
                 return buildMasterRow(syntheticWork, p as unknown as Record<string, unknown>, `pkg:${p._id.toString()}`);
             });
 
-        serializedMasterWorks = [...awRows, ...standaloneRows];
+        const MASTER_ROW_LIMIT = 2000;
+        masterTruncated = awRows.length + standaloneRows.length > MASTER_ROW_LIMIT;
+        serializedMasterWorks = [...awRows, ...standaloneRows].slice(0, MASTER_ROW_LIMIT);
     }
 
     // ── Weekly Work Order Report (always loaded — single-week query) ──────
@@ -815,7 +821,9 @@ export default async function ReportsPage({ searchParams }: Props) {
                                     </Link>
                                 )}
                             </div>
-                            <p className="text-xs text-slate-500 font-medium">All columns of Approved Works — Filtered: {filterLabelText}</p>
+                            <p className="text-xs text-slate-500 font-medium">All columns of Approved Works — Filtered: {filterLabelText}
+                                {masterTruncated && <span className="ml-2 font-bold text-rose-600">Showing first 2,000 rows — narrow your filter to see more.</span>}
+                            </p>
                         </div>
                         {loadMaster && (
                             <div className="flex items-center gap-3">

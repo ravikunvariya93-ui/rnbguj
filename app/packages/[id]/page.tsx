@@ -96,7 +96,7 @@ export default async function PackageDetailPage({ params }: { params: Promise<{ 
 
     // Auditor access check: verify package belongs to auditor's sub-division
     if (isAuditor && auditorSubDivision) {
-        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } }).select('workName').lean();
+        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: auditorSubDivision }).select('workName').lean();
         const workNames = new Set(worksInAuditorSubDiv.map((aw) => (aw.workName || '').toLowerCase().trim()));
         const pkgSubDiv = (pkg.subDivision || '').toLowerCase().trim();
         const hasMatchingWork = (pkg.works || []).some((w: WorkNameDoc) => workNames.has((w.workName || '').toLowerCase().trim()));

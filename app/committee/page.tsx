@@ -204,11 +204,11 @@ export default async function CommitteeListPage({ searchParams }: Props) {
     }
 
     if (isAuditor && auditorSubDivision) {
-        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } }).select('workName').lean();
+        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: auditorSubDivision }).select('workName').lean();
         const workNamesInAuditorSubDiv = worksInAuditorSubDiv.map((aw) => aw.workName).filter(Boolean);
         baseConditions.push({
             $or: [
-                { subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } },
+                { subDivision: auditorSubDivision },
                 { 'works.workName': { $in: workNamesInAuditorSubDiv } }
             ]
         });

@@ -1,6 +1,7 @@
 'use client';
 
 import { Menu, Building2 } from 'lucide-react';
+import BackButton from './BackButton';
 
 interface MobileHeaderProps {
     onMenuOpen: () => void;
@@ -10,6 +11,7 @@ export default function MobileHeader({ onMenuOpen }: MobileHeaderProps) {
     return (
         <header className="md:hidden flex items-center justify-between bg-white border-b border-gray-200 h-16 px-4 fixed top-0 w-full z-30 shadow-sm">
             <div className="flex items-center gap-2">
+                <BackButton />
                 <Building2 className="h-7 w-7 text-emerald-600" />
                 <div className="flex flex-col">
                     <span className="font-bold text-sm text-gray-900 leading-tight">Panchayat R&B</span>

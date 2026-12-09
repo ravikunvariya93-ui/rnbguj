@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import dbConnect from '@/lib/db';
+import { timed } from '@/lib/perf';
 import Package from '@/models/Package';
 import DTP from '@/models/DTP';
 import Tender from '@/models/Tender';
@@ -50,15 +51,16 @@ interface Props {
 }
 
 export default async function PackagesListPage({ searchParams }: Props) {
-    await dbConnect();
-    const session = await auth();
+    const params = await searchParams;
+    const debugPerf = params.debugPerf === '1';
+
+    await timed('dbConnect', dbConnect, debugPerf);
+    const session = await timed('auth', () => auth(), debugPerf);
     const auditorSubDivision = getScopedSubDivision(session?.user);
     const isAuditor = auditorSubDivision !== null;
-
-    const params = await searchParams;
     
     // Fetch unique/distinct values for filter selectors
-    const [subDivisionsPkg, subDivisionsAw, workTypesPkg, workTypesAw, budgetHeadsPkg, budgetHeadsAw, dtpConsultants] = await Promise.all([
+    const [subDivisionsPkg, subDivisionsAw, workTypesPkg, workTypesAw, budgetHeadsPkg, budgetHeadsAw, dtpConsultants] = await timed('filter metadata', () => Promise.all([
         Package.distinct('subDivision'),
         ApprovedWork.distinct('subDivision'),
         Package.distinct('workType'),
@@ -66,7 +68,7 @@ export default async function PackagesListPage({ searchParams }: Props) {
         Package.distinct('budgetHead'),
         ApprovedWork.distinct('budgetHead'),
         Package.distinct('dtpConsultant')
-    ]);
+    ]), debugPerf);
     const subDivisions = Array.from(new Set([...subDivisionsPkg, ...subDivisionsAw])).filter(Boolean).sort() as string[];
     const workTypes = Array.from(new Set(['Pending', ...workTypesPkg, ...workTypesAw])).filter(Boolean).sort() as string[];
     const budgetHeads = Array.from(new Set(['Pending', ...budgetHeadsPkg, ...budgetHeadsAw])).filter(Boolean).sort() as string[];
@@ -193,11 +195,11 @@ export default async function PackagesListPage({ searchParams }: Props) {
     }
 
     if (isAuditor && auditorSubDivision) {
-        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } }).select('workName').lean();
+        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: auditorSubDivision }).select('workName').lean();
         const workNamesInAuditorSubDiv = worksInAuditorSubDiv.map((aw) => aw.workName).filter(Boolean);
         andConditions.push({
             $or: [
-                { subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } },
+                { subDivision: auditorSubDivision },
                 { 'works.workName': { $in: workNamesInAuditorSubDiv } }
             ]
         });

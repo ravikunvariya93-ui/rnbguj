@@ -77,7 +77,7 @@ function Pagination({ currentPage, totalPages, totalItems }: PaginationProps) {
 
     return (
         <div className="flex items-center justify-between gap-3 border border-slate-200 bg-white px-4 py-3 sm:px-6 mt-6 rounded-2xl shadow-sm">
-            <div className="flex flex-1 items-center justify-between sm:hidden">
+            <div className="flex flex-1 items-center justify-between lg:hidden">
                 <Link
                     href={createPageURL(currentPage - 1)}
                     prefetch
@@ -96,7 +96,7 @@ function Pagination({ currentPage, totalPages, totalItems }: PaginationProps) {
                     Next
                 </Link>
             </div>
-            <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between gap-4">
+            <div className="hidden lg:flex lg:flex-1 lg:items-center lg:justify-between gap-4">
                 <div className="flex items-center gap-4">
                     <p className="text-sm text-slate-600 font-medium">
                         {isShowAll ? (

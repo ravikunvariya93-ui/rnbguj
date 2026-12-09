@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { utils, writeFile } from 'xlsx';
 import { Download, Search, ChevronDown, ChevronUp, Sliders } from 'lucide-react';
 
 interface ColumnConfig {
@@ -253,7 +252,8 @@ export default function MasterReportTable({ data }: MasterReportTableProps) {
     };
 
     // Excel export (Client-Side)
-    const handleExport = () => {
+    const handleExport = async () => {
+        const { utils, writeFile } = await import('xlsx');
         const table = document.getElementById('master-data-table');
         if (table) {
             const tableClone = table.cloneNode(true) as HTMLElement;

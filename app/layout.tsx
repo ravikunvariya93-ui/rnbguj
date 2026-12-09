@@ -22,9 +22,6 @@ export const metadata: Metadata = {
     icon: { url: "/icons/favicon-32.png", type: "image/png", sizes: "32x32" },
     apple: "/icons/apple-touch-icon.png",
   },
-  other: {
-    "apple-mobile-web-app-capable": "yes",
-  },
 };
 
 export const viewport: Viewport = {

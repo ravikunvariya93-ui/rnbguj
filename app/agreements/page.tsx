@@ -182,11 +182,11 @@ export default async function AgreementsListPage({ searchParams }: Props) {
     }
 
     if (isAuditor && auditorSubDivision) {
-        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } }).select('workName').lean() as unknown as WorkNameDoc[];
+        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: auditorSubDivision }).select('workName').lean() as unknown as WorkNameDoc[];
         const workNames = worksInAuditorSubDiv.map((aw: WorkNameDoc) => aw.workName).filter(Boolean);
         const matchingPkgs = await Package.find({
             $or: [
-                { subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } },
+                { subDivision: auditorSubDivision },
                 { 'works.workName': { $in: workNames } }
             ]
         }).distinct('_id') as unknown[];

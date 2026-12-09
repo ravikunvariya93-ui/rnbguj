@@ -3,7 +3,6 @@
 import React, { useRef } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Printer, FileSpreadsheet } from 'lucide-react';
-import * as XLSX from 'xlsx';
 
 interface DeductionBill {
     _id?: string;
@@ -280,7 +279,8 @@ export default function DeductionPrintClient({
 
     const handlePrint = () => { window.print(); };
 
-    const handleExportExcel = () => {
+    const handleExportExcel = async () => {
+        const XLSX = await import('xlsx');
         const wb = XLSX.utils.book_new();
 
         // 6-Column structure mapping

@@ -74,11 +74,11 @@ export default async function ExcessProposalsPage() {
     let packageQuery: PackageFilter = {};
 
     if (isAuditor && auditorSubDivision) {
-        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } }).select('workName').lean();
+        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: auditorSubDivision }).select('workName').lean();
         const workNames = worksInAuditorSubDiv.map((aw) => aw.workName).filter(Boolean);
         const subDivPackageCondition = {
             $or: [
-                { subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } },
+                { subDivision: auditorSubDivision },
                 { 'works.workName': { $in: workNames } }
             ]
         };

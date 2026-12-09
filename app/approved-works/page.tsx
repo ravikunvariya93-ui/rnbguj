@@ -189,7 +189,7 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
     });
 
     if (isAuditor && auditorSubDivision) {
-        andConditions.push({ subDivision: { $regex: new RegExp(`^${auditorSubDivision}$`, 'i') } });
+        andConditions.push({ subDivision: auditorSubDivision });
         if (!typedParams.subDivision) {
             filterLabels.push(`Sub Division: ${auditorSubDivision}`);
         }
@@ -356,27 +356,28 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
     });
 
     const columns: Column[] = [
-        { 
-            key: 'srNo', 
-            label: 'Sr. No.', 
+        {
+            key: 'srNo',
+            label: 'Sr. No.',
+            width: '5%',
             render: (row, index) => skip + index + 1
         },
-        { 
-            key: 'workName', 
-            label: 'Name of Work', 
+        {
+            key: 'workName',
+            label: 'Name of Work',
             sortable: true,
-            minWidth: '350px',
+            width: '22%',
             render: (row) => (
-                <div className="line-clamp-3 max-w-lg whitespace-normal break-words" title={row.workName}>
+                <div className="whitespace-normal break-words" title={row.workName}>
                     {row.workName}
                 </div>
             )
         },
-        { 
-            key: 'packageName', 
-            label: 'Package Name', 
+        {
+            key: 'packageName',
+            label: 'Package Name',
             sortable: true,
-            minWidth: '200px',
+            width: '14%',
             render: (row) => row.packageId ? (
                 <Link href={`/packages/${row.packageId}`} className="text-emerald-600 hover:underline font-semibold break-words">
                     {row.packageName}
@@ -385,40 +386,42 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
                 <span className="text-slate-400 italic">Unpackaged</span>
             )
         },
-        { 
-            key: 'jobNumberAmount', 
-            label: 'Job Number Amount (in Lakh)', 
+        {
+            key: 'jobNumberAmount',
+            label: 'Job Number Amount (in Lakh)',
             sortable: true,
-            minWidth: '80px',
+            width: '9%',
             align: 'center',
             render: (row) => row.jobNumberAmount || '-'
         },
-        { 
-            key: 'jobNumberApprovalDate', 
-            label: 'Approval Date', 
+        {
+            key: 'jobNumberApprovalDate',
+            label: 'Approval Date',
             sortable: true,
+            width: '9%',
             render: (row) => row.jobNumberApprovalDate ? new Date(row.jobNumberApprovalDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'
         },
-        { 
-            key: 'workType', 
-            label: 'Work Type', 
+        {
+            key: 'workType',
+            label: 'Work Type',
             sortable: true,
+            width: '8%',
             render: (row) => row.workType || '-'
         },
-        { 
-            key: 'estimateConsultant', 
-            label: 'Estimate Consultant', 
+        {
+            key: 'estimateConsultant',
+            label: 'Estimate Consultant',
             sortable: true,
-            minWidth: '150px',
+            width: '10%',
             render: (row) => row.estimateConsultant || '-'
         },
-        { 
-            key: 'remarks', 
-            label: 'Remarks', 
+        {
+            key: 'remarks',
+            label: 'Remarks',
             sortable: true,
-            minWidth: '120px',
+            width: '9%',
             render: (row) => (
-                <div className="line-clamp-2 max-w-[150px] whitespace-normal break-words" title={row.remarks}>
+                <div className="whitespace-normal break-words" title={row.remarks}>
                     {row.remarks || '-'}
                 </div>
             )
@@ -451,15 +454,18 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
             filterActive={!!params.filter || !!params.search || Object.values(filterFields).some(f => f.val)}
             clearFiltersHref="/approved-works"
         >
-            <DataTable 
-                columns={columns} 
-                data={serializedWorks} 
-                emptyMessage="No works found matching the criteria."
-                actions={renderActions}
-            />
-            <Suspense fallback={<div className="h-10 w-full bg-gray-50 animate-pulse mt-4 rounded-md" />}>
-                <Pagination currentPage={page} totalPages={totalPages} totalItems={totalItems} />
-            </Suspense>
+            <div className="approved-works-table">
+                <DataTable
+                    columns={columns}
+                    data={serializedWorks}
+                    emptyMessage="No works found matching the criteria."
+                    actions={renderActions}
+                    fixedLayout
+                />
+                <Suspense fallback={<div className="h-10 w-full bg-gray-50 animate-pulse mt-4 rounded-md" />}>
+                    <Pagination currentPage={page} totalPages={totalPages} totalItems={totalItems} />
+                </Suspense>
+            </div>
         </ListPageLayout>
     );
 }

@@ -3,6 +3,7 @@ export interface ListPageSearchParams {
   search?: string;
   page?: string;
   limit?: string;
+  debugPerf?: string;
   sort?: string;
   order?: string;
   // dashboard metadata filters
