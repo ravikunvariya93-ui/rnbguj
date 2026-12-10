@@ -12,6 +12,11 @@ export async function POST(req: NextRequest) {
         if (!session?.user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
+        const contentLength = Number(req.headers.get('content-length') || 0);
+        if (contentLength > MAX_FILE_BYTES + 64 * 1024) {
+            return NextResponse.json({ error: 'File too large. Max 10MB.' }, { status: 400 });
+        }
+
         const formData = await req.formData();
         const file = formData.get('file') as File | null;
         const requestedFolder = ((formData.get('folder') as string) || 'excess-proposals').replace(/[^a-zA-Z0-9-]/g, '');
@@ -25,12 +30,12 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'File too large. Max 10MB.' }, { status: 400 });
         }
 
-        // Validate file type (allow PDF and common documents)
-        const allowedExtensions = ['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png'];
-        const allowedMime = new Set(['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/jpeg', 'image/png']);
+        // Validate file type (PDF, Word and common photo formats)
+        const allowedExtensions = ['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif'];
+        const allowedMime = new Set(['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
         const ext = path.extname(file.name).toLowerCase();
         if (!allowedExtensions.includes(ext) || (file.type && !allowedMime.has(file.type))) {
-            return NextResponse.json({ error: 'Invalid file type. Only PDF and document files are permitted.' }, { status: 400 });
+            return NextResponse.json({ error: 'Invalid file type. Only PDF, Word and image files are permitted.' }, { status: 400 });
         }
 
         // Sanitize and create unique filename
@@ -39,7 +44,16 @@ export async function POST(req: NextRequest) {
         const finalFilename = `${uniquePrefix}_${safeOriginalName}`;
 
         // Upload to Vercel Blob — don't trust client MIME
-        const contentType = ext === '.pdf' ? 'application/pdf' : ext === '.png' ? 'image/png' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'application/octet-stream';
+        const contentTypeByExt: Record<string, string> = {
+            '.pdf': 'application/pdf',
+            '.png': 'image/png',
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.webp': 'image/webp',
+            '.heic': 'image/heic',
+            '.heif': 'image/heif',
+        };
+        const contentType = contentTypeByExt[ext] || 'application/octet-stream';
         const blob = await put(`${subfolder}/${finalFilename}`, file, {
             access: 'private',
             addRandomSuffix: false,

@@ -366,7 +366,7 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
             key: 'workName',
             label: 'Name of Work',
             sortable: true,
-            width: '22%',
+            width: '16%',
             render: (row) => (
                 <div className="whitespace-normal break-words" title={row.workName}>
                     {row.workName}
@@ -377,7 +377,7 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
             key: 'packageName',
             label: 'Package Name',
             sortable: true,
-            width: '14%',
+            width: '20%',
             render: (row) => row.packageId ? (
                 <Link href={`/packages/${row.packageId}`} className="text-emerald-600 hover:underline font-semibold break-words">
                     {row.packageName}

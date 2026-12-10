@@ -1,9 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
     GraduationCap, Plus, Search, Upload, Loader2, X, Check, FileText, Eye,
-    Edit2, Trash2, Play, Youtube, AlertCircle, BookOpen, Download, Link2
+    Edit2, Trash2, Play, Youtube, AlertCircle, BookOpen, Download, Link2, Camera, Image as ImageIcon
 } from 'lucide-react';
 import { youtubeEmbedUrl, youtubeThumbnailUrl, youtubeVideoId } from '@/lib/youtube';
 
@@ -62,11 +62,22 @@ function fileExtension(name?: string): string {
     return ext.toLowerCase();
 }
 
+const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif']);
+
+function isImageFile(name?: string): boolean {
+    return IMAGE_EXTENSIONS.has(fileExtension(name));
+}
+
+function canPreviewImage(name?: string): boolean {
+    const ext = fileExtension(name);
+    return isImageFile(name) && ext !== 'heic' && ext !== 'heif';
+}
+
 function fileIconStyle(name?: string): { bg: string; text: string; label: string } {
     const ext = fileExtension(name);
     if (ext === 'pdf') return { bg: 'bg-rose-100', text: 'text-rose-700', label: 'PDF' };
     if (ext === 'doc' || ext === 'docx') return { bg: 'bg-blue-100', text: 'text-blue-700', label: ext.toUpperCase() };
-    if (ext === 'jpg' || ext === 'jpeg' || ext === 'png') return { bg: 'bg-violet-100', text: 'text-violet-700', label: ext.toUpperCase() };
+    if (IMAGE_EXTENSIONS.has(ext)) return { bg: 'bg-violet-100', text: 'text-violet-700', label: ext.toUpperCase() };
     return { bg: 'bg-slate-100', text: 'text-slate-600', label: ext ? ext.toUpperCase() : 'FILE' };
 }
 
@@ -74,6 +85,7 @@ interface FormState {
     title: string;
     description: string;
     kind: 'document' | 'video';
+    photoMode: boolean;
     category: string;
     tags: string;
     fileUrl: string;
@@ -86,6 +98,7 @@ const emptyForm = (): FormState => ({
     title: '',
     description: '',
     kind: 'document',
+    photoMode: false,
     category: 'Document',
     tags: '',
     fileUrl: '',
@@ -97,7 +110,7 @@ const emptyForm = (): FormState => ({
 export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }: Props) {
     const [items, setItems] = useState<KnowledgeItem[]>(initialItems);
     const [search, setSearch] = useState('');
-    const [kindFilter, setKindFilter] = useState<'all' | 'document' | 'video'>('all');
+    const [kindFilter, setKindFilter] = useState<'all' | 'document' | 'photo' | 'video'>('all');
     const [categoryFilter, setCategoryFilter] = useState('ALL');
 
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -108,19 +121,36 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [formError, setFormError] = useState('');
     const [playing, setPlaying] = useState<KnowledgeItem | null>(null);
+    const [viewingPhoto, setViewingPhoto] = useState<KnowledgeItem | null>(null);
+
+    useEffect(() => {
+        if (!playing && !viewingPhoto) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setPlaying(null);
+                setViewingPhoto(null);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [playing, viewingPhoto]);
 
     const canManage = (item: KnowledgeItem) => isAdmin || item.createdBy === currentUserId;
 
     const counts = useMemo(() => ({
         all: items.length,
-        document: items.filter((i) => i.kind === 'document').length,
+        document: items.filter((i) => i.kind === 'document' && !isImageFile(i.fileName)).length,
+        photo: items.filter((i) => i.kind === 'document' && isImageFile(i.fileName)).length,
         video: items.filter((i) => i.kind === 'video').length,
     }), [items]);
 
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
         return items.filter((item) => {
-            if (kindFilter !== 'all' && item.kind !== kindFilter) return false;
+            const itemIsPhoto = item.kind === 'document' && isImageFile(item.fileName);
+            if (kindFilter === 'document' && (item.kind !== 'document' || itemIsPhoto)) return false;
+            if (kindFilter === 'photo' && !itemIsPhoto) return false;
+            if (kindFilter === 'video' && item.kind !== 'video') return false;
             if (categoryFilter !== 'ALL' && (item.kind === 'video' ? 'Video' : item.category) !== categoryFilter) return false;
             if (!q) return true;
             const haystack = [
@@ -146,6 +176,7 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
             title: item.title || '',
             description: item.description || '',
             kind: item.kind,
+            photoMode: item.kind === 'document' && isImageFile(item.fileName),
             category: item.category || 'Document',
             tags: (item.tags || []).join(', '),
             fileUrl: item.fileUrl || '',
@@ -159,6 +190,7 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
+        e.target.value = '';
         if (!file) return;
 
         setUploading(true);
@@ -201,7 +233,7 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
             return;
         }
         if (form.kind === 'document' && !form.fileUrl) {
-            setFormError('Please upload a document.');
+            setFormError('Please upload a file or photo.');
             return;
         }
 
@@ -271,7 +303,7 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
                         <h1 className="text-xl font-bold text-slate-800">Knowledge Center</h1>
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
-                        Drawings, GRs, circulars, useful documents and training videos related to road &amp; building works.
+                        Drawings, GRs, circulars, photos, useful documents and training videos related to road &amp; building works.
                     </p>
                 </div>
                 <button
@@ -288,6 +320,7 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
                     {([
                         { key: 'all', label: 'All Resources', count: counts.all, icon: BookOpen },
                         { key: 'document', label: 'Documents', count: counts.document, icon: FileText },
+                        { key: 'photo', label: 'Photos', count: counts.photo, icon: ImageIcon },
                         { key: 'video', label: 'Videos', count: counts.video, icon: Youtube },
                     ] as const).map((tab) => (
                         <button
@@ -341,13 +374,15 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
                         {items.length === 0 ? 'No resources added yet.' : 'No resources match your filters.'}
                     </p>
                     <p className="text-xs text-slate-400 mt-1">
-                        {items.length === 0 ? 'Click "Add Resource" to upload a drawing, GR, document or YouTube link.' : 'Try a different search or category.'}
+                        {items.length === 0 ? 'Click "Add Resource" to upload a drawing, GR, document, photo or YouTube link.' : 'Try a different search or category.'}
                     </p>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                     {filtered.map((item) => {
                         const isVideo = item.kind === 'video';
+                        const isPhoto = !isVideo && isImageFile(item.fileName);
+                        const showPhotoThumb = isPhoto && canPreviewImage(item.fileName);
                         const thumb = isVideo ? youtubeThumbnailUrl(item.videoUrl) : null;
                         const icon = fileIconStyle(item.fileName);
                         const badgeLabel = isVideo ? 'Video' : (item.category || 'Document');
@@ -370,6 +405,30 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
                                             <Play className="w-5 h-5 text-rose-600 ml-0.5" fill="currentColor" />
                                         </span>
                                     </button>
+                                ) : isPhoto ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => setViewingPhoto(item)}
+                                        className="relative block h-40 w-full overflow-hidden border-b border-emerald-100 bg-violet-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500"
+                                        title="View photo"
+                                    >
+                                        {showPhotoThumb ? (
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            <img
+                                                src={blobViewUrl(item.fileUrl)}
+                                                alt={item.title}
+                                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                                            />
+                                        ) : (
+                                            <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-violet-700">
+                                                <ImageIcon className="w-9 h-9" />
+                                                <span className="text-[10px] font-extrabold">{icon.label} photo</span>
+                                            </span>
+                                        )}
+                                        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-lg bg-white/90 px-2 py-1 text-[10px] font-bold text-emerald-800 shadow-xs">
+                                            <Eye className="w-3 h-3" /> View photo
+                                        </span>
+                                    </button>
                                 ) : (
                                     <div className="h-24 bg-gradient-to-br from-emerald-50 to-emerald-100 flex items-center justify-between px-5 border-b border-emerald-100">
                                         <div className={`inline-flex items-center justify-center w-12 h-12 rounded-xl ${icon.bg} ${icon.text} font-extrabold text-[10px]`}>
@@ -381,9 +440,16 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
 
                                 <div className="p-4 flex-1 flex flex-col gap-2">
                                     <div className="flex items-start justify-between gap-2">
-                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${CATEGORY_STYLES[badgeLabel] || CATEGORY_STYLES.Other}`}>
-                                            {badgeLabel}
-                                        </span>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${CATEGORY_STYLES[badgeLabel] || CATEGORY_STYLES.Other}`}>
+                                                {badgeLabel}
+                                            </span>
+                                            {isPhoto && (
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-violet-200 bg-violet-100 text-violet-800 text-[10px] font-extrabold">
+                                                    <ImageIcon className="w-3 h-3" /> Photo
+                                                </span>
+                                            )}
+                                        </div>
                                         <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap">{formatDate(item.createdAt)}</span>
                                     </div>
 
@@ -424,6 +490,15 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
                                                     title="Play video"
                                                 >
                                                     <Play className="w-3.5 h-3.5" /> Play
+                                                </button>
+                                            ) : isPhoto ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setViewingPhoto(item)}
+                                                    className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                                                    title="View photo"
+                                                >
+                                                    <ImageIcon className="w-3.5 h-3.5" /> Photo
                                                 </button>
                                             ) : (
                                                 <a
@@ -489,24 +564,33 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
 
                         <form onSubmit={handleSave} className="p-6 space-y-4 text-xs overflow-y-auto">
                             {/* Kind toggle */}
-                            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+                            <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl">
                                 <button
                                     type="button"
-                                    onClick={() => setForm((prev) => ({ ...prev, kind: 'document', videoUrl: '' }))}
+                                    onClick={() => setForm((prev) => ({ ...prev, kind: 'document', photoMode: false, videoUrl: '' }))}
                                     className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg font-bold transition-colors cursor-pointer ${
-                                        form.kind === 'document' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-500 hover:text-slate-700'
+                                        form.kind === 'document' && !form.photoMode ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-500 hover:text-slate-700'
                                     }`}
                                 >
-                                    <FileText className="w-4 h-4" /> Document / Drawing
+                                    <FileText className="w-4 h-4" /> <span className="hidden sm:inline">Document / Drawing</span><span className="sm:hidden">Document</span>
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => setForm((prev) => ({ ...prev, kind: 'video', fileUrl: '', fileName: '', fileSize: 0 }))}
+                                    onClick={() => setForm((prev) => ({ ...prev, kind: 'document', photoMode: true, videoUrl: '' }))}
+                                    className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg font-bold transition-colors cursor-pointer ${
+                                        form.kind === 'document' && form.photoMode ? 'bg-white text-violet-700 shadow-xs' : 'text-slate-500 hover:text-slate-700'
+                                    }`}
+                                >
+                                    <ImageIcon className="w-4 h-4" /> Photo
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setForm((prev) => ({ ...prev, kind: 'video', photoMode: false, fileUrl: '', fileName: '', fileSize: 0 }))}
                                     className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg font-bold transition-colors cursor-pointer ${
                                         form.kind === 'video' ? 'bg-white text-rose-700 shadow-xs' : 'text-slate-500 hover:text-slate-700'
                                     }`}
                                 >
-                                    <Youtube className="w-4 h-4" /> YouTube Video
+                                    <Youtube className="w-4 h-4" /> <span className="hidden sm:inline">YouTube Video</span><span className="sm:hidden">Video</span>
                                 </button>
                             </div>
 
@@ -539,13 +623,20 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
 
                                     <div>
                                         <label className="block font-bold text-slate-700 mb-1">
-                                            File <span className="text-rose-500">*</span>
+                                            {form.photoMode ? 'Photo' : 'File'} <span className="text-rose-500">*</span>
                                         </label>
                                         <div className="border border-dashed border-emerald-300 rounded-xl p-4 bg-emerald-50/40 text-center">
                                             {form.fileUrl ? (
                                                 <div className="flex items-center justify-between bg-white border border-emerald-200 p-2.5 rounded-lg gap-2">
                                                     <div className="flex items-center gap-2 overflow-hidden">
-                                                        <FileText className="w-5 h-5 text-rose-600 flex-shrink-0" />
+                                                        {canPreviewImage(form.fileName) ? (
+                                                            // eslint-disable-next-line @next/next/no-img-element
+                                                            <img src={blobViewUrl(form.fileUrl)} alt="" className="h-10 w-10 rounded-lg border border-emerald-200 object-cover flex-shrink-0" />
+                                                        ) : isImageFile(form.fileName) ? (
+                                                            <ImageIcon className="w-5 h-5 text-violet-600 flex-shrink-0" />
+                                                        ) : (
+                                                            <FileText className="w-5 h-5 text-rose-600 flex-shrink-0" />
+                                                        )}
                                                         <div className="min-w-0 text-left">
                                                             <span className="block font-semibold text-slate-800 truncate">{form.fileName || 'Attached file'}</span>
                                                             {form.fileSize ? <span className="text-[10px] text-slate-400">{formatBytes(form.fileSize)}</span> : null}
@@ -572,24 +663,55 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
                                                     </div>
                                                 </div>
                                             ) : (
-                                                <label className="cursor-pointer flex flex-col items-center justify-center py-2">
-                                                    {uploading ? (
-                                                        <Loader2 className="w-6 h-6 text-emerald-600 animate-spin mb-1" />
-                                                    ) : (
-                                                        <Upload className="w-6 h-6 text-emerald-600 mb-1" />
+                                                <div>
+                                                    {uploading && (
+                                                        <div className="mb-3 inline-flex items-center gap-2 text-xs font-bold text-emerald-700">
+                                                            <Loader2 className="w-4 h-4 animate-spin" /> Uploading {form.photoMode ? 'photo' : 'file'}...
+                                                        </div>
                                                     )}
-                                                    <span className="font-bold text-emerald-800">
-                                                        {uploading ? 'Uploading...' : 'Click to upload a file'}
-                                                    </span>
-                                                    <span className="text-[10px] text-slate-400 mt-0.5">PDF, Word or image · max 10 MB</span>
-                                                    <input
-                                                        type="file"
-                                                        accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-                                                        onChange={handleFileUpload}
-                                                        disabled={uploading}
-                                                        className="hidden"
-                                                    />
-                                                </label>
+                                                    {form.photoMode ? (
+                                                        <>
+                                                            <div className="grid grid-cols-1 gap-2">
+                                                                <label className="cursor-pointer flex flex-col items-center justify-center gap-1 rounded-xl border border-violet-200 bg-white px-3 py-4 transition-colors hover:bg-violet-50 focus-within:ring-2 focus-within:ring-violet-500">
+                                                                    <ImageIcon className="w-6 h-6 text-violet-600" />
+                                                                    <span className="font-bold text-violet-800">Upload photo</span>
+                                                                    <span className="text-[10px] text-slate-400">JPG, PNG, WebP, HEIC · max 10 MB</span>
+                                                                    <input
+                                                                        type="file"
+                                                                        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+                                                                        onChange={handleFileUpload}
+                                                                        disabled={uploading}
+                                                                        className="sr-only"
+                                                                    />
+                                                                </label>
+                                                            </div>
+                                                            <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-50 focus-within:ring-2 focus-within:ring-violet-500">
+                                                                <Camera className="w-4 h-4" /> Take photo with camera
+                                                                <input
+                                                                    type="file"
+                                                                    accept="image/*"
+                                                                    capture="environment"
+                                                                    onChange={handleFileUpload}
+                                                                    disabled={uploading}
+                                                                    className="sr-only"
+                                                                />
+                                                            </label>
+                                                        </>
+                                                    ) : (
+                                                        <label className="cursor-pointer flex flex-col items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-white px-3 py-4 transition-colors hover:bg-emerald-50 focus-within:ring-2 focus-within:ring-emerald-500">
+                                                            <Upload className="w-6 h-6 text-emerald-600" />
+                                                            <span className="font-bold text-emerald-800">Upload file</span>
+                                                            <span className="text-[10px] text-slate-400">PDF or Word · max 10 MB</span>
+                                                            <input
+                                                                type="file"
+                                                                accept=".pdf,.doc,.docx"
+                                                                onChange={handleFileUpload}
+                                                                disabled={uploading}
+                                                                className="sr-only"
+                                                            />
+                                                        </label>
+                                                    )}
+                                                </div>
                                             )}
                                         </div>
                                     </div>
@@ -716,6 +838,64 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
                         )}
                         {playing.description && (
                             <p className="text-xs text-slate-200 mt-3">{playing.description}</p>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* PHOTO LIGHTBOX */}
+            {viewingPhoto && (
+                <div
+                    className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-4"
+                    onClick={() => setViewingPhoto(null)}
+                >
+                    <div className="w-full max-w-4xl" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-between mb-3 gap-3">
+                            <h3 className="text-sm font-bold text-white truncate">{viewingPhoto.title}</h3>
+                            <div className="flex items-center gap-2 flex-shrink-0">
+                                <a
+                                    href={blobViewUrl(viewingPhoto.fileUrl)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-[11px] font-bold transition-colors focus-visible:ring-2 focus-visible:ring-white"
+                                >
+                                    <Download className="w-3.5 h-3.5 inline mr-1" /> Open original
+                                </a>
+                                <button
+                                    type="button"
+                                    onClick={() => setViewingPhoto(null)}
+                                    className="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg cursor-pointer focus-visible:ring-2 focus-visible:ring-white"
+                                    aria-label="Close photo"
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            </div>
+                        </div>
+                        <div className="flex min-h-[40vh] items-center justify-center rounded-2xl bg-black/30 p-3">
+                            {canPreviewImage(viewingPhoto.fileName) ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                    src={blobViewUrl(viewingPhoto.fileUrl)}
+                                    alt={viewingPhoto.title}
+                                    className="max-h-[75vh] max-w-full rounded-xl object-contain shadow-2xl"
+                                />
+                            ) : (
+                                <div className="text-center text-sm text-slate-100">
+                                    <ImageIcon className="mx-auto mb-2 w-10 h-10" />
+                                    <p>This photo format cannot be previewed in this browser.</p>
+                                    <a
+                                        href={blobViewUrl(viewingPhoto.fileUrl)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="mt-2 inline-block font-bold text-emerald-300 underline"
+                                    >
+                                        Open original photo
+                                    </a>
+                                </div>
+                            )}
+                        </div>
+                        {viewingPhoto.description && (
+                            <p className="text-xs text-slate-200 mt-3">{viewingPhoto.description}</p>
                         )}
                     </div>
                 </div>
