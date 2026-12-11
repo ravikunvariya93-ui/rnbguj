@@ -87,7 +87,7 @@ export function parsePagination(params: { page?: string; limit?: string }): {
     }
     // Delegate to the shared capped implementation; keep this wrapper so
     // existing callers don't need to change.
-    const fakeUrl = `http://localhost/?page=${params.page || '1'}&limit=${params.limit || '100'}`;
+    const fakeUrl = `http://localhost/?page=${params.page || '1'}&limit=${params.limit || '25'}`;
     return getSharedPagination(fakeUrl);
 }
 

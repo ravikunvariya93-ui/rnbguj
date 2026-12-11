@@ -117,7 +117,7 @@ export default async function BillsPage({ searchParams }: Props) {
     }
 
     const { page, limit, skip } = parsePagination(params);
-    const sortObj = parseSort(params, { createdAt: -1 });
+    const sortObj = parseSort(params, { billDate: -1 });
 
     const totalItems = await Bill.countDocuments(query as unknown as Parameters<typeof Bill.countDocuments>[0]);
     const totalPages = Math.ceil(totalItems / limit);
@@ -141,6 +141,12 @@ export default async function BillsPage({ searchParams }: Props) {
     }));
 
     const columns: Column[] = [
+        {
+            key: 'billDate',
+            label: 'Bill Date',
+            sortable: true,
+            render: (row) => row.billDate ? new Date(row.billDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'
+        },
         { 
             key: 'billtype/no.', 
             label: 'Bill Type / No.', 
@@ -184,17 +190,11 @@ export default async function BillsPage({ searchParams }: Props) {
                 return <span className="font-medium text-slate-800">{tender?.contractorName || '-'}</span>;
             }
         },
-        { 
-            key: 'grossamount', 
-            label: 'Gross Amount', 
+        {
+            key: 'grossamount',
+            label: 'Gross Amount',
             sortable: true,
             render: (row) => <span className="font-mono font-semibold text-slate-800">₹{row.grossAmount?.toLocaleString('en-IN')}</span>
-        },
-        { 
-            key: 'billdate', 
-            label: 'Bill Date', 
-            sortable: true,
-            render: (row) => row.billDate ? new Date(row.billDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'
         }
     ];
 

@@ -271,7 +271,12 @@ export default async function Home({ searchParams }: Props) {
             width: '26%',
             render: (row) => (
                 <div className="flex flex-col gap-0.5">
-                    <span className="font-bold text-slate-800 break-words leading-tight">{row.workName}</span>
+                    <Link
+                        href={`/approved-works/${row._id}`}
+                        className="font-semibold text-emerald-600 hover:underline break-words leading-tight"
+                    >
+                        {row.workName}
+                    </Link>
                 </div>
             )
         },

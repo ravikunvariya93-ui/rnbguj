@@ -11,21 +11,21 @@ interface PaginationProps {
     totalItems?: number;
 }
 
-const PAGE_SIZES = [50, 100, 200];
+const PAGE_SIZES = [25, 50, 100, 200];
 const MAX_LIMIT = 200;
 
 function Pagination({ currentPage, totalPages, totalItems }: PaginationProps) {
     const searchParams = useSearchParams();
     const router = useRouter();
 
-    const limitParam = searchParams.get('limit') || '100';
+    const limitParam = searchParams.get('limit') || '25';
     const isShowAll = limitParam === 'all';
     const parsedLimit = parseInt(limitParam, 10);
     const limit = isShowAll
         ? Math.max(totalItems ?? 0, 1)
         : Number.isFinite(parsedLimit) && parsedLimit > 0
             ? Math.min(parsedLimit, MAX_LIMIT)
-            : 100;
+            : 25;
 
     const createPageURL = (pageNumber: number | string) => {
         const params = new URLSearchParams(searchParams.toString());

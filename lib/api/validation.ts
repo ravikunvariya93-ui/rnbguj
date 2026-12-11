@@ -6,7 +6,7 @@ export function isObjectId(id: unknown): id is string {
 
 /** Parse ?page/?limit with sane caps so callers can't trigger unbounded scans. */
 export function getPagination(url: string | URL, defaults: { page?: number; limit?: number; maxLimit?: number } = {}) {
-  const { page: dPage = 1, limit: dLimit = 100, maxLimit = 200 } = defaults;
+  const { page: dPage = 1, limit: dLimit = 25, maxLimit = 200 } = defaults;
   const search = typeof url === 'string' ? new URL(url).searchParams : url.searchParams;
   const rawPage = parseInt(search.get('page') || String(dPage), 10);
   const rawLimit = parseInt(search.get('limit') || String(dLimit), 10);

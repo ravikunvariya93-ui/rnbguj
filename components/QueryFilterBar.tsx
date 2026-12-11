@@ -94,15 +94,16 @@ export default function QueryFilterBar({ title, fields }: QueryFilterBarProps) {
             ...field.options.filter((option) => option !== field.sentinel),
         ]));
         return (
-            <details
-                key={field.name}
-                className="relative min-w-0"
-                onKeyDown={(event) => {
-                    if (event.key === 'Escape') (event.currentTarget as HTMLDetailsElement).open = false;
-                }}
-            >
+            <div key={field.name} className="min-w-0">
+                <span className="mb-1 block text-[11px] font-bold text-slate-700">{field.label}</span>
+                <details
+                    className="relative"
+                    onKeyDown={(event) => {
+                        if (event.key === 'Escape') (event.currentTarget as HTMLDetailsElement).open = false;
+                    }}
+                >
                 <summary className={`${controlClass} flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden`}>
-                    <span className="truncate text-slate-700"><span className="text-slate-500">{field.label}:</span> {label}</span>
+                    <span className="truncate text-slate-700">{label}</span>
                     <ChevronDown className="h-3.5 w-3.5 flex-shrink-0 text-emerald-700" />
                 </summary>
                 <div className="absolute left-0 right-0 z-20 mt-1 max-h-60 overflow-y-auto rounded-xl border border-emerald-200 bg-white p-2 shadow-lg">
@@ -135,7 +136,8 @@ export default function QueryFilterBar({ title, fields }: QueryFilterBarProps) {
                         </label>
                     ))}
                 </div>
-            </details>
+                </details>
+            </div>
         );
     };
 

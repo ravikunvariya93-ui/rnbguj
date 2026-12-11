@@ -6,8 +6,6 @@ import DTP from '@/models/DTP';
 import Tender from '@/models/Tender';
 import Link from 'next/link';
 import ApprovedWork from '@/models/ApprovedWork';
-import { Eye, Edit2 } from 'lucide-react';
-import GenericDeleteButton from '@/components/GenericDeleteButton';
 import Pagination from '@/components/Pagination';
 import PackagesFilterBar from '@/components/PackagesFilterBar';
 import ListPageLayout from '@/components/ListPageLayout';
@@ -26,7 +24,6 @@ interface WorkNameDoc {
     workName?: string;
     subDivision?: string;
     workType?: string;
-    budgetHead?: string;
     [key: string]: unknown;
 }
 interface PkgWorkEntry {
@@ -37,7 +34,6 @@ interface PkgLean {
     _id: LeanId;
     subDivision?: string;
     workType?: string;
-    budgetHead?: string;
     works?: PkgWorkEntry[];
     [key: string]: unknown;
 }
@@ -226,19 +222,17 @@ export default async function PackagesListPage({ searchParams }: Props) {
             .skip(skip)
             .limit(limit)
             .lean(),
-        ApprovedWork.find({}).select('workName subDivision workType budgetHead').lean() as unknown as WorkNameDoc[]
+        ApprovedWork.find({}).select('workName subDivision workType').lean() as unknown as WorkNameDoc[]
     ]);
         
     const normalize = (s: string | null | undefined) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const workSubDivisionMap = new Map<string, string>();
     const workTypeMap = new Map<string, string>();
-    const workBudgetHeadMap = new Map<string, string>();
     allApprovedWorks.forEach((aw) => {
         if (aw.workName) {
             const key = normalize(aw.workName);
             workSubDivisionMap.set(key, aw.subDivision || '');
             workTypeMap.set(key, aw.workType || '');
-            workBudgetHeadMap.set(key, aw.budgetHead || '');
         }
     });
 
@@ -248,26 +242,11 @@ export default async function PackagesListPage({ searchParams }: Props) {
         const inferredSubDivision = normalizedKey ? workSubDivisionMap.get(normalizedKey) : '';
         const inferredWorkType = normalizedKey ? workTypeMap.get(normalizedKey) : '';
         
-        let inferredBudgetHead = '';
-        if (p.works && p.works.length > 0) {
-            const heads = p.works.map((w) => {
-                const key = normalize(w.workName);
-                return workBudgetHeadMap.get(key) || '';
-            }).filter(Boolean);
-            if (heads.length > 0) {
-                const first = heads[0];
-                if (heads.every((h: string) => h === first)) {
-                    inferredBudgetHead = first;
-                }
-            }
-        }
-
         return {
             ...p,
             _id: p._id.toString(),
             subDivision: p.subDivision || inferredSubDivision || '',
             workType: p.workType || inferredWorkType || '',
-            budgetHead: p.budgetHead || inferredBudgetHead || '',
             approvedWorks: p.works && p.works.length > 0
                 ? p.works.map((w) => w.workName).filter(Boolean)
                 : []
@@ -305,13 +284,6 @@ export default async function PackagesListPage({ searchParams }: Props) {
             minWidth: '120px',
             render: (row) => row.workType || '-'
         },
-        {
-            key: 'budgetHead',
-            label: 'Budget Head',
-            sortable: true,
-            minWidth: '150px',
-            render: (row) => row.budgetHead || '-'
-        },
         { 
             key: 'approvedWorks', 
             label: 'Approved Works', 
@@ -334,22 +306,6 @@ export default async function PackagesListPage({ searchParams }: Props) {
             render: (row) => row.dtpConsultant || '-'
         }
     ];
-
-    const renderActions = (row: { _id?: unknown; [key: string]: unknown }) => (
-        <div className="flex items-center justify-end space-x-3">
-            <Link href={`/packages/${String(row._id)}`} className="text-gray-600 hover:text-gray-900 p-1" title="View Details">
-                <Eye className="w-5 h-5" />
-            </Link>
-            <Link href={`/packages/${String(row._id)}/edit`} className="text-emerald-600 hover:text-emerald-900 p-1" title="Edit Item">
-                <Edit2 className="w-5 h-5" />
-            </Link>
-            <GenericDeleteButton 
-                itemId={String(row._id)} 
-                itemName={String(row.packageName ?? '')} 
-                apiPath="/api/packages" 
-            />
-        </div>
-    );
 
     return (
         <ListPageLayout
@@ -403,7 +359,6 @@ export default async function PackagesListPage({ searchParams }: Props) {
                 columns={columns} 
                 data={packages} 
                 emptyMessage="No packages found matching the criteria."
-                actions={renderActions}
             />
             <Suspense fallback={<div className="h-10 w-full bg-gray-50 animate-pulse mt-4 rounded-md" />}>
                 <Pagination currentPage={page} totalPages={totalPages} totalItems={totalItems} />
