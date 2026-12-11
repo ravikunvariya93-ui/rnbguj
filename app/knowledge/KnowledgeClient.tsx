@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
     GraduationCap, Plus, Search, Upload, Loader2, X, Check, FileText, Eye,
     Edit2, Trash2, Play, Youtube, AlertCircle, BookOpen, Download, Link2, Camera, Image as ImageIcon,
@@ -539,7 +540,14 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
                                     </div>
 
                                     <div>
-                                        <h3 className="text-sm font-bold text-slate-800 leading-snug break-words">{item.title}</h3>
+                                        <h3 className="text-sm font-bold text-slate-800 leading-snug break-words">
+                                            <Link
+                                                href={`/knowledge/${item._id}`}
+                                                className="text-emerald-700 hover:text-emerald-900 hover:underline cursor-pointer"
+                                            >
+                                                {item.title}
+                                            </Link>
+                                        </h3>
                                         {item.description && (
                                             <p className="text-xs text-slate-500 mt-1 line-clamp-2">{item.description}</p>
                                         )}
@@ -621,16 +629,6 @@ export default function KnowledgeClient({ initialItems, currentUserId, isAdmin }
                                                 >
                                                     <ImageIcon className="w-3.5 h-3.5" /> Photo
                                                 </button>
-                                            ) : primary ? (
-                                                <a
-                                                    href={blobViewUrl(primary.url)}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
-                                                    title="Open file"
-                                                >
-                                                    <Eye className="w-3.5 h-3.5" /> View
-                                                </a>
                                             ) : null}
                                             {canManage(item) && (
                                                 <>
