@@ -10,6 +10,9 @@ import { Eye, Edit2, ClipboardCheck } from 'lucide-react';
 import Pagination from '@/components/Pagination';
 import ListPageLayout from '@/components/ListPageLayout';
 import DataTable from '@/components/DataTable';
+import QueryFilterBar from '@/components/QueryFilterBar';
+import { withCurrentValue } from '@/lib/filterParams';
+import { getPackageFilterOptions } from '@/lib/referenceData';
 import { parsePagination, parseSort } from '@/lib/queryHelpers';
 import type { ListPageSearchParams, Column } from '@/lib/types';
 
@@ -76,32 +79,35 @@ export default async function BillsPage({ searchParams }: Props) {
     const canDeleteBills = await canAccessModuleServer(session, 'bills');
 
     const params = await searchParams;
-    
+
     // Build base query — auditors are limited to their subDivision
     const query: Record<string, unknown> = {};
+    let scopedWorkOrderIds: string[] | null = null;
+    const restrictWorkOrders = (ids: unknown[]) => {
+        const next = ids.map((id) => String(id));
+        scopedWorkOrderIds = scopedWorkOrderIds === null ? next : scopedWorkOrderIds.filter((id) => next.includes(id));
+    };
+    const workOrdersForTenders = async (tenderIds: unknown[]) => {
+        if (tenderIds.length === 0) return [];
+        const loaIds = await LOA.find({ tenderId: { $in: tenderIds } }).distinct('_id');
+        return WorkOrder.find({ loaId: { $in: loaIds } }).distinct('_id');
+    };
 
     // If auditor, find WorkOrder IDs that belong to their subDivision (via Package.subDivision)
     if (isAuditor && auditorSubDivision) {
-        const packageIds = await Package.find({
-            subDivision: auditorSubDivision
-        }).distinct('_id');
+        const packageIds = await Package.find({ subDivision: auditorSubDivision }).distinct('_id');
         const tenderIds = await Tender.find({ packageId: { $in: packageIds } } as unknown as Parameters<typeof Tender.find>[0]).distinct('_id');
-        const loaIds = await LOA.find({ tenderId: { $in: tenderIds } }).distinct('_id');
-        const workOrderIds = await WorkOrder.find({ loaId: { $in: loaIds } }).distinct('_id');
-        query.workOrderId = { $in: workOrderIds };
+        restrictWorkOrders(await workOrdersForTenders(tenderIds));
     }
 
     if (params.search) {
-        // Find matching Tenders by package name or contractor name
-        let matchingPackageIds: unknown[] = [];
         const packageSearchFilter: Record<string, unknown> = {
             packageName: { $regex: params.search, $options: 'i' }
         };
-        // Restrict to auditor's subDivision if applicable
         if (isAuditor && auditorSubDivision) {
             packageSearchFilter.subDivision = auditorSubDivision;
         }
-        matchingPackageIds = await Package.find(packageSearchFilter as unknown as Parameters<typeof Package.find>[0]).distinct('_id');
+        const matchingPackageIds = await Package.find(packageSearchFilter as unknown as Parameters<typeof Package.find>[0]).distinct('_id');
 
         const tenderSearchFilter: Record<string, unknown> = {
             $or: [
@@ -109,12 +115,42 @@ export default async function BillsPage({ searchParams }: Props) {
                 { contractorName: { $regex: params.search, $options: 'i' } }
             ]
         };
-
         const matchingTenders = await Tender.find(tenderSearchFilter as unknown as Parameters<typeof Tender.find>[0]).distinct('_id');
-        const matchingLOAs = await LOA.find({ tenderId: { $in: matchingTenders } }).distinct('_id');
-        const matchingWorkOrders = await WorkOrder.find({ loaId: { $in: matchingLOAs } }).distinct('_id');
-        query.workOrderId = { $in: matchingWorkOrders };
+        restrictWorkOrders(await workOrdersForTenders(matchingTenders));
     }
+
+    if (params.contractorName) {
+        const matchingTenders = await Tender.find({ contractorName: params.contractorName } as unknown as Parameters<typeof Tender.find>[0]).distinct('_id');
+        restrictWorkOrders(await workOrdersForTenders(matchingTenders));
+    }
+
+    if (params.subDivision) {
+        const packageIds = await Package.find({ subDivision: params.subDivision }).distinct('_id');
+        const tenderIds = await Tender.find({ packageId: { $in: packageIds } } as unknown as Parameters<typeof Tender.find>[0]).distinct('_id');
+        restrictWorkOrders(await workOrdersForTenders(tenderIds));
+    }
+
+    if (params.billType === 'Running' || params.billType === 'Final') {
+        query.billType = params.billType;
+    }
+
+    const billDateRange: Record<string, Date> = {};
+    if (params.fromDate) billDateRange.$gte = new Date(`${params.fromDate}T00:00:00+05:30`);
+    if (params.toDate) billDateRange.$lte = new Date(`${params.toDate}T23:59:59+05:30`);
+    if (Object.keys(billDateRange).length > 0) query.billDate = billDateRange;
+
+    if (scopedWorkOrderIds) query.workOrderId = { $in: scopedWorkOrderIds };
+
+    const [contractorNames, packageFilterOptions] = await Promise.all([
+        Tender.distinct('contractorName') as Promise<string[]>,
+        getPackageFilterOptions(),
+    ]);
+    const contractors = contractorNames.filter(Boolean).sort() as string[];
+    const subDivisions = Array.from(new Set([
+        ...packageFilterOptions.subDivisionsPkg,
+        ...packageFilterOptions.subDivisionsAw,
+    ])).filter(Boolean).sort() as string[];
+    const subDivisionOptions = isAuditor && auditorSubDivision ? [auditorSubDivision] : subDivisions;
 
     const { page, limit, skip } = parsePagination(params);
     const sortObj = parseSort(params, { billDate: -1 });
@@ -233,9 +269,21 @@ export default async function BillsPage({ searchParams }: Props) {
             addHref="/bills/new"
             addLabel="Add Bill"
             searchPlaceholder="Search by package or contractor name..."
-            filterActive={!!params.search}
+            filterActive={!!params.search || !!params.contractorName || !!params.subDivision || !!params.billType || !!params.fromDate || !!params.toDate}
             clearFiltersHref="/bills"
         >
+            <Suspense fallback={<div className="mb-6 h-24 animate-pulse rounded-2xl bg-slate-50" />}>
+                <QueryFilterBar
+                    title="Filter Bills"
+                    fields={[
+                        { kind: 'select', name: 'billType', label: 'Bill Type', options: ['Running', 'Final'] },
+                        { kind: 'select', name: 'contractorName', label: 'Contractor', options: withCurrentValue(contractors, params.contractorName) },
+                        { kind: 'select', name: 'subDivision', label: 'Sub Division', options: withCurrentValue(subDivisionOptions, params.subDivision) },
+                        { kind: 'date', name: 'fromDate', label: 'Bill Date From', urlFormat: 'DD/MM/YYYY' },
+                        { kind: 'date', name: 'toDate', label: 'Bill Date To', urlFormat: 'DD/MM/YYYY' },
+                    ]}
+                />
+            </Suspense>
             <DataTable 
                 columns={columns} 
                 data={bills} 

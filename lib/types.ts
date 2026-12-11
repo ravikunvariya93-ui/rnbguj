@@ -1,5 +1,6 @@
 export interface ListPageSearchParams {
   filter?: string;
+  billType?: string;
   jobNumberApprovalDate?: string;
   tsAuthority?: string;
   tsYear?: string;
