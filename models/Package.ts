@@ -41,6 +41,10 @@ const PackageSchema: Schema = new Schema({
 PackageSchema.index({ createdAt: 1 });
 PackageSchema.index({ subDivision: 1, createdAt: -1 });
 PackageSchema.index({ packageName: 1 });
+PackageSchema.index({ 'works.workName': 1 });
+PackageSchema.index({ workType: 1 });
+PackageSchema.index({ budgetHead: 1 });
+PackageSchema.index({ committee: 1 });
 
 // Avoid recompiling model in watch mode
 if (process.env.NODE_ENV !== 'production') {

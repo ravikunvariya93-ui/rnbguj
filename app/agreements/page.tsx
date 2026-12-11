@@ -12,6 +12,7 @@ import DataTable from '@/components/DataTable';
 import AgreementsFilterBar from '@/components/AgreementsFilterBar';
 import FileEditButton from './FileEditButton';
 import { parsePagination, parseSort } from '@/lib/queryHelpers';
+import { getAgreementFilterOptions } from '@/lib/referenceData';
 import type { ListPageSearchParams, Column } from '@/lib/types';
 import { formatShortDate, parseDateStr } from '@/lib/dateUtils';
 import ApprovedWork from '@/models/ApprovedWork';
@@ -86,7 +87,7 @@ export default async function AgreementsListPage({ searchParams }: Props) {
     // Fetch filters metadata (subdivisions are no longer required)
     const [rawAgencies, years] = await Promise.all([
         Agency.find({}).select('name').sort({ name: 1 }).lean() as unknown as AgencyLean[],
-        WorkOrder.distinct('agreementYear', { notRequired: { $ne: true } }) as Promise<string[]>
+        getAgreementFilterOptions(),
     ]);
 
     const agencies = rawAgencies.map((a: AgencyLean) => ({

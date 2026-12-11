@@ -16,6 +16,27 @@ function normalizeCategory(value: unknown, kind: 'document' | 'video'): Knowledg
     : 'Document';
 }
 
+function normalizeFiles(value: unknown): { url: string; name: string; size?: number; contentType?: string }[] {
+  if (!Array.isArray(value)) return [];
+  const files: { url: string; name: string; size?: number; contentType?: string }[] = [];
+  for (const entry of value) {
+    const record = (entry || {}) as Record<string, unknown>;
+    const url = String(record.url || '').trim();
+    const name = String(record.name || '').trim();
+    if (!/^https?:\/\//i.test(url) || !name) continue;
+    const size = Number(record.size) || 0;
+    const contentType = String(record.contentType || '').trim();
+    files.push({
+      url,
+      name: name.slice(0, 200),
+      ...(size > 0 ? { size } : {}),
+      ...(contentType ? { contentType } : {}),
+    });
+    if (files.length >= 20) break;
+  }
+  return files;
+}
+
 function normalizeTags(value: unknown): string[] {
   if (Array.isArray(value)) {
     return value.map((t) => String(t).trim()).filter(Boolean).slice(0, 20);
@@ -73,27 +94,42 @@ export async function POST(req: NextRequest) {
     }
 
     const rawVideoUrl = String(body?.videoUrl || '').trim();
-    const fileUrl = String(body?.fileUrl || '').trim();
-    const isVideo = !!rawVideoUrl;
+    const files = normalizeFiles(body?.files);
 
-    if (isVideo) {
-      if (!youtubeVideoId(rawVideoUrl)) {
-        return NextResponse.json({ success: false, error: 'Please enter a valid YouTube video link' }, { status: 400 });
+    // Backward compatibility: accept the old single-file payload shape.
+    if (files.length === 0) {
+      const legacyUrl = String(body?.fileUrl || '').trim();
+      const legacyName = String(body?.fileName || '').trim();
+      if (legacyUrl && legacyName) {
+        files.push({
+          url: legacyUrl,
+          name: legacyName,
+          size: Number(body?.fileSize) || undefined,
+        });
       }
-    } else if (!fileUrl) {
-      return NextResponse.json({ success: false, error: 'Please upload a document or add a YouTube link' }, { status: 400 });
     }
 
-    const kind = isVideo ? 'video' : 'document';
+    if (rawVideoUrl && !youtubeVideoId(rawVideoUrl)) {
+      return NextResponse.json({ success: false, error: 'Please enter a valid YouTube video link' }, { status: 400 });
+    }
+
+    const hasFiles = files.length > 0;
+    if (!hasFiles && !rawVideoUrl) {
+      return NextResponse.json({ success: false, error: 'Please upload at least one file or add a YouTube link' }, { status: 400 });
+    }
+
+    const kind = hasFiles ? 'document' : 'video';
+    const primary = files[0];
     const created = await KnowledgeResource.create({
       title: title.slice(0, 200),
       description: String(body?.description || '').trim(),
       kind,
       category: normalizeCategory(body?.category, kind),
-      fileUrl: isVideo ? undefined : fileUrl,
-      fileName: isVideo ? undefined : String(body?.fileName || '').trim() || undefined,
-      fileSize: isVideo ? undefined : Number(body?.fileSize) || undefined,
-      videoUrl: isVideo ? rawVideoUrl : undefined,
+      files: hasFiles ? files : [],
+      fileUrl: primary?.url,
+      fileName: primary?.name,
+      fileSize: primary?.size,
+      videoUrl: rawVideoUrl || undefined,
       tags: normalizeTags(body?.tags),
       createdBy: user.id,
       createdByName: user.name || '',

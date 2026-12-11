@@ -70,6 +70,11 @@ const ApprovedWorkSchema: Schema = new Schema({
 ApprovedWorkSchema.index({ workType: 1 });
 ApprovedWorkSchema.index({ approvalYear: 1 });
 ApprovedWorkSchema.index({ subDivision: 1 });
+ApprovedWorkSchema.index({ workName: 1 });
+ApprovedWorkSchema.index({ budgetHead: 1 });
+ApprovedWorkSchema.index({ estimateConsultant: 1 });
+ApprovedWorkSchema.index({ roadCategory: 1 });
+ApprovedWorkSchema.index({ jobNumberApprovalDate: 1 });
 
 // Avoid recompiling model in watch mode
 if (process.env.NODE_ENV !== 'production') {

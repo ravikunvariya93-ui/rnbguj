@@ -4,11 +4,12 @@ import TechnicalSanction from '@/models/TechnicalSanction';
 import ApprovedWork from '@/models/ApprovedWork';
 import Package from '@/models/Package';
 import Link from 'next/link';
-import { Eye, Edit2 } from 'lucide-react';
-import GenericDeleteButton from '@/components/GenericDeleteButton';
 import Pagination from '@/components/Pagination';
 import ListPageLayout from '@/components/ListPageLayout';
 import DataTable from '@/components/DataTable';
+import QueryFilterBar from '@/components/QueryFilterBar';
+import { cleanOptions, csvValues, withCurrentValue } from '@/lib/filterParams';
+import { getISTYear, istMidnightUTC } from '@/lib/dateUtils';
 import { parsePagination, parseSort } from '@/lib/queryHelpers';
 import type { ListPageSearchParams, Column } from '@/lib/types';
 
@@ -33,14 +34,59 @@ export default async function TechnicalSanctionsListPage({ searchParams }: Props
     const isAuditor = auditorSubDivision !== null;
 
     const params = await searchParams;
-    
+    const normalizeString = (str: string | null | undefined) => (str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const hasPlainScope = !!auditorSubDivision && !/[.*+?^${}()|[\]\\]/.test(auditorSubDivision);
+    const allApprovedWorks = await ApprovedWork.find({}).select('_id workName workType subDivision').lean();
+    const scopedWorks = hasPlainScope
+        ? allApprovedWorks.filter((work) => work.subDivision === auditorSubDivision)
+        : allApprovedWorks;
+
+    const [authorityOptions, tsDateDocs] = await Promise.all([
+        TechnicalSanction.distinct('tsAuthority'),
+        TechnicalSanction.find({}).select('tsDate').lean(),
+    ]);
+    const authorityValues = cleanOptions(authorityOptions);
+    const yearValues = cleanOptions(tsDateDocs.map((ts) => String(getISTYear(ts.tsDate as Date))).filter((year) => /^\d{4}$/.test(year)));
+    const subDivisionValues = cleanOptions(scopedWorks.map((work) => work.subDivision));
+    const workTypeValues = cleanOptions(scopedWorks.map((work) => work.workType));
+
+    const filterLabels: string[] = [];
+    const andClauses: TechnicalSanctionFilter[] = [];
+    const selectedWorkTypes = csvValues(params.workType);
+
+    if (params.subDivision || selectedWorkTypes.length > 0) {
+        const matchedNames = scopedWorks
+            .filter((work) =>
+                (!params.subDivision || work.subDivision === params.subDivision)
+                && (selectedWorkTypes.length === 0 || selectedWorkTypes.includes(String(work.workType))))
+            .map((work) => work.workName)
+            .filter(Boolean);
+        andClauses.push({ workName: { $in: matchedNames } });
+        if (params.subDivision) filterLabels.push(`Sub Division: ${params.subDivision}`);
+        if (selectedWorkTypes.length > 0) filterLabels.push(`Work Type: ${selectedWorkTypes.join(', ')}`);
+    }
+    if (params.tsAuthority) {
+        andClauses.push({ tsAuthority: params.tsAuthority });
+        filterLabels.push(`TS Authority: ${params.tsAuthority}`);
+    }
+    if (params.tsYear && /^\d{4}$/.test(params.tsYear)) {
+        const year = Number(params.tsYear);
+        andClauses.push({
+            tsDate: {
+                $gte: istMidnightUTC(year, 1, 1),
+                $lt: istMidnightUTC(year + 1, 1, 1),
+            },
+        });
+        filterLabels.push(`TS Year: ${params.tsYear}`);
+    }
+
     let query: TechnicalSanctionFilter = {};
 
     if (isAuditor && auditorSubDivision) {
-        const worksInAuditorSubDiv = await ApprovedWork.find({
-            subDivision: auditorSubDivision
-        }).select('workName').lean();
-        const workNamesInSubDiv = worksInAuditorSubDiv.map((aw) => aw.workName).filter(Boolean);
+        const workNamesInSubDiv = allApprovedWorks
+            .filter((work) => work.subDivision === auditorSubDivision)
+            .map((work) => work.workName)
+            .filter(Boolean);
 
         const packagesInSubDiv = await Package.find({
             $or: [
@@ -75,6 +121,10 @@ export default async function TechnicalSanctionsListPage({ searchParams }: Props
         }
     }
 
+    if (andClauses.length > 0) {
+        query = { $and: [query, ...andClauses] };
+    }
+
     const { page, limit, skip } = parsePagination(params);
     const sortObj = parseSort(params, { createdAt: -1 });
 
@@ -86,6 +136,16 @@ export default async function TechnicalSanctionsListPage({ searchParams }: Props
         .skip(skip)
         .limit(limit)
         .lean();
+
+    const workNameToApprovedId = new Map<string, string>();
+    const workNameToWorkType = new Map<string, string>();
+    allApprovedWorks.forEach((w) => {
+        const key = normalizeString(w.workName as string);
+        if (key && !workNameToApprovedId.has(key)) {
+            workNameToApprovedId.set(key, w._id.toString());
+            workNameToWorkType.set(key, String(w.workType || ''));
+        }
+    });
 
     const allPackages = await Package.find({}).select('packageName works').lean();
     const tsIdToPkgInfo = new Map<string, { _id: string, packageName: string }>();
@@ -107,6 +167,8 @@ export default async function TechnicalSanctionsListPage({ searchParams }: Props
         return {
             ...ts,
             _id: String(ts._id),
+            approvedWorkId: workNameToApprovedId.get(normalizeString(ts.workName as string)) || null,
+            workType: workNameToWorkType.get(normalizeString(ts.workName as string)) || '',
             packageId: pkgInfo?._id || null,
             packageName: pkgInfo?.packageName || null,
         };
@@ -114,26 +176,33 @@ export default async function TechnicalSanctionsListPage({ searchParams }: Props
 
     const columns: Column[] = [
         { 
-            key: 'srNo', 
-            label: 'Sr. No.', 
+            key: 'srNo',
+            label: 'Sr. No.',
+            width: '5%',
             render: (row, index) => skip + index + 1
         },
         { 
             key: 'workName', 
             label: 'Name of Work', 
             sortable: true,
-            minWidth: '350px',
+            width: '16%',
             render: (row) => (
-                <div className="line-clamp-2 max-w-lg whitespace-normal break-words" title={row.workName}>
+                <Link
+                    href={row.approvedWorkId
+                        ? `/approved-works/${String(row.approvedWorkId)}`
+                        : `/technical-sanctions/${String(row._id)}`}
+                    className="whitespace-normal break-words font-semibold text-emerald-600 hover:underline"
+                    title={row.workName}
+                >
                     {row.workName}
-                </div>
+                </Link>
             )
         },
         { 
             key: 'packageName', 
             label: 'Package Name', 
             sortable: true,
-            minWidth: '200px',
+            width: '20%',
             render: (row) => row.packageId ? (
                 <Link href={`/packages/${row.packageId}`} className="text-emerald-600 hover:underline font-semibold break-words">
                     {row.packageName}
@@ -142,70 +211,70 @@ export default async function TechnicalSanctionsListPage({ searchParams }: Props
                 <span className="text-slate-400 italic">Unpackaged</span>
             )
         },
+        {
+            key: 'workType',
+            label: 'Work Type',
+            sortable: true,
+            width: '8%',
+            render: (row) => row.workType || '-'
+        },
         { 
-            key: 'tsAmount', 
+            key: 'tsAmount',
             label: 'TS Amount in Lacs', 
             sortable: true,
-            minWidth: '80px',
+            width: '9%',
             align: 'center',
             render: (row) => (row.tsAmount || 0).toLocaleString('en-IN')
         },
         { 
-            key: 'tsDate', 
-            label: 'T.S. Date', 
+            key: 'tsDate',
+            label: 'T.S. Date',
             sortable: true,
+            width: '9%',
             render: (row) => row.tsDate ? new Date(row.tsDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'
-        },
-        { 
-            key: 'tsAuthority', 
-            label: 'TS Authority', 
-            sortable: true,
-            render: (row) => row.tsAuthority || '-'
         },
         { 
             key: 'remarks', 
             label: 'Remarks', 
             sortable: true,
-            minWidth: '250px',
+            width: '9%',
             render: (row) => (
-                <div className="line-clamp-3 max-w-sm whitespace-normal break-words" title={row.remarks}>
+                <div className="whitespace-normal break-words" title={row.remarks}>
                     {row.remarks || '-'}
                 </div>
             )
         }
     ];
 
-    const renderActions = (row: { _id?: unknown; [key: string]: unknown }) => (
-        <div className="flex items-center justify-end space-x-3">
-            <Link href={`/technical-sanctions/${String(row._id)}`} className="text-gray-600 hover:text-gray-900 p-1" title="View Details">
-                <Eye className="w-5 h-5" />
-            </Link>
-            <Link href={`/technical-sanctions/${String(row._id)}/edit`} className="text-emerald-600 hover:text-emerald-900 p-1" title="Edit Item">
-                <Edit2 className="w-5 h-5" />
-            </Link>
-            <GenericDeleteButton 
-                itemId={String(row._id)} 
-                itemName={String(row.workName ?? '')} 
-                apiPath="/api/technical-sanctions" 
-            />
-        </div>
-    );
+    const filterActive = !!params.search || !!params.subDivision || !!params.workType || !!params.tsAuthority || !!params.tsYear;
+    const subtitle = filterLabels.length > 0 ? `Filtered by: ${filterLabels.join(' | ')}` : 'List of Technical Sanctions.';
 
     return (
         <ListPageLayout
             title="TS (Technical Sanction)"
-            subtitle="List of Technical Sanctions."
+            subtitle={subtitle}
             addHref="/technical-sanctions/new"
             addLabel="Add New T.S."
             searchPlaceholder="Search by name of work..."
-            filterActive={!!params.search}
+            filterActive={filterActive}
             clearFiltersHref="/technical-sanctions"
         >
-            <DataTable 
+            <Suspense fallback={<div className="mb-6 h-24 animate-pulse rounded-2xl bg-slate-50" />}>
+                <QueryFilterBar
+                    title="Filter Technical Sanctions"
+                    fields={[
+                        { kind: 'select', name: 'subDivision', label: 'Sub Division', options: withCurrentValue(subDivisionValues, params.subDivision) },
+                        { kind: 'multi', name: 'workType', label: 'Work Type', options: workTypeValues },
+                        { kind: 'select', name: 'tsAuthority', label: 'TS Authority', options: withCurrentValue(authorityValues, params.tsAuthority) },
+                        { kind: 'select', name: 'tsYear', label: 'TS Year', options: withCurrentValue(yearValues, params.tsYear) },
+                    ]}
+                />
+            </Suspense>
+            <DataTable
                 columns={columns} 
-                data={sanctions} 
+                data={sanctions}
                 emptyMessage="No technical sanctions found matching the search."
-                actions={renderActions}
+                fixedLayout
             />
             <Suspense fallback={<div className="h-10 w-full bg-gray-50 animate-pulse mt-4 rounded-md" />}>
                 <Pagination currentPage={page} totalPages={totalPages} totalItems={totalItems} />

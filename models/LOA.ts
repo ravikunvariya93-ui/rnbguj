@@ -28,6 +28,8 @@ const LOASchema: Schema = new Schema({
 });
 
 LOASchema.index({ tenderId: 1 });
+LOASchema.index({ acceptanceLetterDate: 1 });
+LOASchema.index({ createdAt: -1 });
 
 // Delete existing model to prevent overwrite error in development hot reload
 if (process.env.NODE_ENV !== 'production') {

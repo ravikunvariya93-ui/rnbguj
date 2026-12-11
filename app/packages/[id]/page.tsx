@@ -121,14 +121,32 @@ export default async function PackageDetailPage({ params }: { params: Promise<{ 
         }
     }
 
-    // Fetch all ApprovedWorks to match details by name on client side
-    const approvedWorks = await ApprovedWork.find({}).lean() as unknown as WorkNameDoc[];
-
-    // DTP — linked to Package._id
-    const dtp = await DTP.findOne({ tsId: pkg._id }).lean() as unknown as RefLeanDoc | null;
-
-    // Fetch all tenders for the package (all trials/attempts) sorted by trialNo descending
-    const tenders = await Tender.find({ packageId: pkg._id }).sort({ trialNo: -1 }).lean() as unknown as TenderLeanDoc[];
+    // Everything below only depends on pkg._id, so run it in one round-trip stage.
+    const [
+        approvedWorks,
+        dtp,
+        tenders,
+        excessProposals,
+        timeLimitProposals,
+        depositRefunds,
+        allWorkOrders,
+    ] = await Promise.all([
+        ApprovedWork.find({})
+            .select('workName subDivision workType budgetHead jobNumberAmount approvalYear jobNumberApprovalDate')
+            .lean() as unknown as Promise<WorkNameDoc[]>,
+        DTP.findOne({ tsId: pkg._id }).lean() as unknown as Promise<RefLeanDoc | null>,
+        Tender.find({ packageId: pkg._id }).sort({ trialNo: -1 }).lean() as unknown as Promise<TenderLeanDoc[]>,
+        ExcessProposal.find({ packageId: pkg._id })
+            .sort({ proposalDate: -1, createdAt: -1 })
+            .lean() as unknown as Promise<RefLeanDoc[]>,
+        TimeLimitProposal.find({ packageId: pkg._id })
+            .sort({ proposalDate: -1, createdAt: -1 })
+            .lean() as unknown as Promise<RefLeanDoc[]>,
+        DepositRefund.find({ packageId: pkg._id })
+            .sort({ orderDate: -1, createdAt: -1 })
+            .lean() as unknown as Promise<RefLeanDoc[]>,
+        WorkOrder.find({ notRequired: { $ne: true } }, 'agreementYear agreementNo').lean() as unknown as Promise<WorkOrderBrief[]>,
+    ]);
 
     // Tender — linked to Package._id (latest non-cancelled)
     const tender = tenders.find(t => !t.cancelled) || null;
@@ -150,24 +168,6 @@ export default async function PackageDetailPage({ params }: { params: Promise<{ 
         ? await Bill.find({ workOrderId: workOrder._id })
             .sort({ billDate: 1, runningBillNumber: 1 }).lean() as unknown as RefLeanDoc[]
         : [];
-
-    // Excess Proposals
-    const excessProposals = await ExcessProposal.find({ packageId: pkg._id })
-        .sort({ proposalDate: -1, createdAt: -1 })
-        .lean() as unknown as RefLeanDoc[];
-
-    // Time Limit Proposals
-    const timeLimitProposals = await TimeLimitProposal.find({ packageId: pkg._id })
-        .sort({ proposalDate: -1, createdAt: -1 })
-        .lean() as unknown as RefLeanDoc[];
-
-    // Deposit Refunds
-    const depositRefunds = await DepositRefund.find({ packageId: pkg._id })
-        .sort({ orderDate: -1, createdAt: -1 })
-        .lean() as unknown as RefLeanDoc[];
-
-    // Fetch all work orders to determine the maximum agreement number per year
-    const allWorkOrders = await WorkOrder.find({ notRequired: { $ne: true } }, 'agreementYear agreementNo').lean() as unknown as WorkOrderBrief[];
     const maxAgreementNos: Record<string, number> = {};
     for (const wo of allWorkOrders) {
         if (wo.agreementYear && wo.agreementNo) {

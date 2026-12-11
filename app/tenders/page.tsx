@@ -16,6 +16,7 @@ import TendersFilterBar from '@/components/TendersFilterBar';
 import TenderDateSubFilter from '@/components/TenderDateSubFilter';
 import ViewBiddersModalButton from '@/components/ViewBiddersModalButton';
 import { buildDashboardFilter, parsePagination } from '@/lib/queryHelpers';
+import { getTenderFilterOptions } from '@/lib/referenceData';
 import type { ListPageSearchParams, Column } from '@/lib/types';
 import { formatShortDate } from '@/lib/dateUtils';
 
@@ -111,19 +112,22 @@ export default async function TendersListPage({ searchParams }: Props) {
     const auditorSubDivision = getScopedSubDivision(session?.user);
     const isAuditor = auditorSubDivision !== null;
 
-    // Fetch agencies, years, sub-divisions, work types, approved works, and building types for inference
-    const [rawAgencies, years, rawSubDivisions, rawWorkTypesAw, rawWorkTypesPkg, allApprovedWorks, rawBuildingTypesAw, rawBuildingTypesPkg, rawBudgetHeadsAw, rawBudgetHeadsPkg] = await timed('filter metadata', () => Promise.all([
+    // Agencies stay fresh; the distinct/filter sets are cached across requests.
+    const [rawAgencies, tenderFilterOptions] = await timed('filter metadata', () => Promise.all([
         Agency.find({}).select('name mobileNo').sort({ name: 1 }).lean(),
-        Tender.distinct('tenderNoticeYear') as Promise<string[]>,
-        Package.distinct('subDivision') as Promise<string[]>,
-        ApprovedWork.distinct('workType') as Promise<string[]>,
-        Package.distinct('workType') as Promise<string[]>,
-        ApprovedWork.find({}).select('workName workType buildingType').lean(),
-        ApprovedWork.distinct('buildingType') as Promise<string[]>,
-        Package.distinct('buildingType') as Promise<string[]>,
-        ApprovedWork.distinct('budgetHead') as Promise<string[]>,
-        Package.distinct('budgetHead') as Promise<string[]>
+        getTenderFilterOptions(),
     ]), debugPerf);
+    const {
+        years,
+        rawSubDivisions,
+        rawWorkTypesAw,
+        rawWorkTypesPkg,
+        allApprovedWorks,
+        rawBuildingTypesAw,
+        rawBuildingTypesPkg,
+        rawBudgetHeadsAw,
+        rawBudgetHeadsPkg,
+    } = tenderFilterOptions;
     const agencies = rawAgencies.map((a) => ({
         ...a,
         _id: a._id.toString()

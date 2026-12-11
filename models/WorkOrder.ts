@@ -57,6 +57,9 @@ const WorkOrderSchema: Schema = new Schema({
 });
 
 WorkOrderSchema.index({ loaId: 1 });
+WorkOrderSchema.index({ agreementYear: 1, agreementNo: 1 });
+WorkOrderSchema.index({ notRequired: 1 });
+WorkOrderSchema.index({ createdAt: -1 });
 
 if (process.env.NODE_ENV !== 'production') delete mongoose.models.WorkOrder;
 

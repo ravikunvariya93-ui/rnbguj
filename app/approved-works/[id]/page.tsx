@@ -77,26 +77,33 @@ export default async function ApprovedWorkDetailPage({ params }: { params: Promi
     const normalize = (s: string | null | undefined) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const workNameNorm = normalize(work.workName);
 
+    // TS + Package are independent; load projected documents in parallel.
+    const [allTS, allPackages] = await Promise.all([
+        TechnicalSanction.find({})
+            .select('_id workName tsNumber tsDate tsAmount tsAuthority dateSendingTS remarks')
+            .lean() as unknown as Promise<TSLeanDoc[]>,
+        Package.find({})
+            .select('packageName subDivision dtpConsultant works')
+            .lean() as unknown as Promise<PkgLeanDoc[]>,
+    ]);
+
     // TS — name-match
-    const allTS = await TechnicalSanction.find({})
-        .select('_id workName tsNumber tsDate tsAmount tsAuthority dateSendingTS remarks')
-        .lean() as unknown as TSLeanDoc[];
     const ts = allTS.find((t: TSLeanDoc) => normalize(t.workName) === workNameNorm) || null;
 
     // Package — contains this work name
-    const allPackages = await Package.find({}).lean() as unknown as PkgLeanDoc[];
     const pkg = allPackages.find((p: PkgLeanDoc) =>
         p.works?.some((w: PkgWorkEntry) => normalize(w.workName) === workNameNorm)
     ) || null;
 
-    // DTP — linked to Package._id
-    const dtp = pkg ? await DTP.findOne({ tsId: pkg._id }).lean() as unknown as RefLeanDoc | null : null;
-
-    // Tender — linked to Package._id (latest non-cancelled)
-    const tender = pkg
-        ? await Tender.findOne({ packageId: pkg._id, cancelled: { $ne: true } })
-            .sort({ trialNo: -1 }).lean() as unknown as TenderLeanDoc | null
-        : null;
+    // DTP / Tender / agreement numbers only depend on pkg, so batch them.
+    const [dtp, tender, allWorkOrders] = await Promise.all([
+        pkg ? DTP.findOne({ tsId: pkg._id }).lean() as unknown as Promise<RefLeanDoc | null> : Promise.resolve(null),
+        pkg
+            ? Tender.findOne({ packageId: pkg._id, cancelled: { $ne: true } })
+                .sort({ trialNo: -1 }).lean() as unknown as Promise<TenderLeanDoc | null>
+            : Promise.resolve(null),
+        WorkOrder.find({ notRequired: { $ne: true } }, 'agreementYear agreementNo').lean() as unknown as Promise<WorkOrderBrief[]>,
+    ]);
 
     // Approval + LOA
     const [approval, loa] = tender
@@ -114,9 +121,6 @@ export default async function ApprovedWorkDetailPage({ params }: { params: Promi
         ? await Bill.find({ workOrderId: workOrder._id })
             .sort({ billDate: 1, runningBillNumber: 1 }).lean() as unknown as RefLeanDoc[]
         : [];
-
-    // Fetch all work orders to determine the maximum agreement number per year
-    const allWorkOrders = await WorkOrder.find({ notRequired: { $ne: true } }, 'agreementYear agreementNo').lean() as unknown as WorkOrderBrief[];
     const maxAgreementNos: Record<string, number> = {};
     for (const wo of allWorkOrders) {
         if (wo.agreementYear && wo.agreementNo) {

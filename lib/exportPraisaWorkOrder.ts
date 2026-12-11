@@ -1,5 +1,3 @@
-import { utils, writeFile } from 'xlsx';
-
 export interface PraisaExportItem {
     itemNo?: string | number;
     description?: string;
@@ -38,8 +36,11 @@ function formatItemDesc(item: PraisaExportItem, prefix?: string): string {
     }
 }
 
-export function downloadPraisaWorkOrderExcel(items: PraisaExportItem[], filename = 'WorkOrder.xls') {
+export async function downloadPraisaWorkOrderExcel(items: PraisaExportItem[], filename = 'WorkOrder.xls') {
     if (!items || items.length === 0) return;
+
+    // Lazy-load xlsx so ~0.9 MB stays out of the detail/edit route bundles.
+    const { utils, writeFile } = await import('xlsx');
 
     const data = items.map((item) => {
         const itemDesc = formatItemDesc(item);
@@ -84,8 +85,11 @@ export function downloadPraisaWorkOrderExcel(items: PraisaExportItem[], filename
     writeFile(wb, finalFilename, { bookType });
 }
 
-export function downloadPraisaExcessWorkOrderExcel(items: PraisaExportItem[], filename = 'WorkOrder_Excess.xls') {
+export async function downloadPraisaExcessWorkOrderExcel(items: PraisaExportItem[], filename = 'WorkOrder_Excess.xls') {
     if (!items || items.length === 0) return;
+
+    // Lazy-load xlsx so ~0.9 MB stays out of the detail/edit route bundles.
+    const { utils, writeFile } = await import('xlsx');
 
     // Filter for excess items: executed / bill quantity exceeds BOQ quantity
     const excessItems = items.filter((item) => {

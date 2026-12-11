@@ -13,6 +13,7 @@ import PackagesFilterBar from '@/components/PackagesFilterBar';
 import ListPageLayout from '@/components/ListPageLayout';
 import DataTable from '@/components/DataTable';
 import { buildDashboardFilter, parsePagination, parseSort } from '@/lib/queryHelpers';
+import { getPackageFilterOptions } from '@/lib/referenceData';
 import type { ListPageSearchParams, Column } from '@/lib/types';
 
 import { auth } from '@/auth';
@@ -59,16 +60,9 @@ export default async function PackagesListPage({ searchParams }: Props) {
     const auditorSubDivision = getScopedSubDivision(session?.user);
     const isAuditor = auditorSubDivision !== null;
     
-    // Fetch unique/distinct values for filter selectors
-    const [subDivisionsPkg, subDivisionsAw, workTypesPkg, workTypesAw, budgetHeadsPkg, budgetHeadsAw, dtpConsultants] = await timed('filter metadata', () => Promise.all([
-        Package.distinct('subDivision'),
-        ApprovedWork.distinct('subDivision'),
-        Package.distinct('workType'),
-        ApprovedWork.distinct('workType'),
-        Package.distinct('budgetHead'),
-        ApprovedWork.distinct('budgetHead'),
-        Package.distinct('dtpConsultant')
-    ]), debugPerf);
+    // Fetch unique/distinct values for filter selectors (cached across requests)
+    const { subDivisionsPkg, subDivisionsAw, workTypesPkg, workTypesAw, budgetHeadsPkg, budgetHeadsAw, dtpConsultants } =
+        await timed('filter metadata', () => getPackageFilterOptions(), debugPerf);
     const subDivisions = Array.from(new Set([...subDivisionsPkg, ...subDivisionsAw])).filter(Boolean).sort() as string[];
     const workTypes = Array.from(new Set(['Pending', ...workTypesPkg, ...workTypesAw])).filter(Boolean).sort() as string[];
     const budgetHeads = Array.from(new Set(['Pending', ...budgetHeadsPkg, ...budgetHeadsAw])).filter(Boolean).sort() as string[];

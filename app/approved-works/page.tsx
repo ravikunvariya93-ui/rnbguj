@@ -9,11 +9,12 @@ import Approval from '@/models/Approval';
 import LOA from '@/models/LOA';
 import WorkOrder from '@/models/WorkOrder';
 import Link from 'next/link';
-import { Eye, Edit2 } from 'lucide-react';
-import GenericDeleteButton from '@/components/GenericDeleteButton';
 import Pagination from '@/components/Pagination';
 import ListPageLayout from '@/components/ListPageLayout';
 import DataTable from '@/components/DataTable';
+import QueryFilterBar from '@/components/QueryFilterBar';
+import { withCurrentValue } from '@/lib/filterParams';
+import { getApprovedWorkFilterOptions } from '@/lib/referenceData';
 import { parsePagination, parseSort } from '@/lib/queryHelpers';
 import type { ListPageSearchParams, Column } from '@/lib/types';
 
@@ -76,6 +77,19 @@ interface Props {
     searchParams: Promise<ListPageSearchParams>;
 }
 
+const WORKFLOW_FILTERS = [
+    { value: 'pending', label: 'Awaiting Technical Sanction' },
+    { value: 'preparedTS', label: 'Technical Sanction Prepared' },
+    { value: 'pendingPackage', label: 'Pending Package' },
+    { value: 'pendingDTP', label: 'Awaiting DTP Approval' },
+    { value: 'preparedDTP', label: 'DTP Approved' },
+    { value: 'pendingTender', label: 'Pending Tender' },
+    { value: 'pendingProposal', label: 'Pending Proposal' },
+    { value: 'pendingApproval', label: 'Pending Approval' },
+    { value: 'pendingLOA', label: 'Pending LOA' },
+    { value: 'pendingWorkOrder', label: 'Pending Work Order' },
+];
+
 export default async function ApprovedWorksListPage({ searchParams }: Props) {
     await dbConnect();
     const session = await auth();
@@ -85,18 +99,26 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
     const params = await searchParams;
     const normalizeString = (str: string | null | undefined) => (str || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
+    const { subDivisions, consultants, approvalYears, roadCategories, workTypes, schemes, natures } =
+        await getApprovedWorkFilterOptions();
+
     const query: MongoFilter = {};
     const filterLabels: string[] = [];
 
-    const allTS = await TechnicalSanction.find({}).select('workName').lean();
+    // These three are independent reference sets — fetch them together.
+    const [allTS, allApprovedGlobal, allPackages] = await Promise.all([
+        TechnicalSanction.find({}).select('workName').lean(),
+        // Align in-memory matching with Dashboard global calculations
+        ApprovedWork.find({}).select('_id workName').lean(),
+        Package.find({}).select('packageName works').lean(),
+    ]);
     const tsCountMap: Record<string, number> = {};
     allTS.forEach(ts => {
         const name = normalizeString(ts.workName as string);
         tsCountMap[name] = (tsCountMap[name] || 0) + 1;
     });
 
-    // Align in-memory matching with Dashboard global calculations
-    const allApprovedGlobal = await ApprovedWork.find({}).select('_id workName').lean();
+
     const globalPendingTSIds = new Set<string>();
     const tempTSCountMap = { ...tsCountMap };
     allApprovedGlobal.forEach(w => {
@@ -206,7 +228,6 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
     const { page, limit, skip } = parsePagination(params);
     const sortObj = parseSort(params, { createdAt: -1 });
 
-    const allPackages = await Package.find({}).select('packageName works').lean();
     const workNameToPkgInfo = new Map<string, { _id: string, packageName: string }>();
     allPackages.forEach(pkg => {
         if (pkg.works) {
@@ -225,11 +246,22 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
     let totalItems = 0;
 
     if (params.filter && params.filter !== 'none') {
-        const allDTPs = await DTP.find({}).select('tsId dtpApprovalDate tenderAmount').lean();
-        const allTenders = await Tender.find({}).sort({ trialNo: 1 }).select('packageId proposalDate tenderApprovalDate').lean();
-        const allApprovals = await Approval.find({}).select('tenderId proposalDate tenderApprovalDate notRequired').lean();
-        const allLOAs = await LOA.find({}).select('tenderId').lean();
-        const allWorkOrders = await WorkOrder.find({}).select('loaId').lean();
+        const [
+            allDTPs,
+            allTenders,
+            allApprovals,
+            allLOAs,
+            allWorkOrders,
+            allPotentialWorksRaw,
+        ] = await Promise.all([
+            DTP.find({}).select('tsId dtpApprovalDate tenderAmount').lean(),
+            Tender.find({}).sort({ trialNo: 1 }).select('packageId proposalDate tenderApprovalDate').lean(),
+            Approval.find({}).select('tenderId proposalDate tenderApprovalDate notRequired').lean(),
+            LOA.find({}).select('tenderId').lean(),
+            WorkOrder.find({}).select('loaId').lean(),
+            ApprovedWork.find(query as unknown as Parameters<typeof ApprovedWork.find>[0]).sort(sortObj).lean(),
+        ]);
+        const allPotentialWorks = allPotentialWorksRaw as unknown as WorkDoc[];
 
         const dtpPkgIds = new Set(allDTPs.map(d => d.tsId?.toString()));
         const approvedDtpPkgIds = new Set(allDTPs.filter(d => Boolean(d.dtpApprovalDate || (d.tenderAmount !== undefined && d.tenderAmount !== null))).map(d => d.tsId?.toString()));
@@ -259,7 +291,6 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
         const tenderByPkgId = new Map(allTenders.map(t => [t.packageId?.toString(), t]));
         const loaByTenderId = new Map(allLOAs.map(l => [l.tenderId?.toString(), l]));
 
-        const allPotentialWorks = await ApprovedWork.find(query as unknown as Parameters<typeof ApprovedWork.find>[0]).sort(sortObj).lean() as unknown as WorkDoc[];
         const filtered = allPotentialWorks.filter(w => {
             const safeName = normalizeString(w.workName as string);
             const pkgId = workNameToPkgId.get(safeName);
@@ -368,9 +399,13 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
             sortable: true,
             width: '16%',
             render: (row) => (
-                <div className="whitespace-normal break-words" title={row.workName}>
+                <Link
+                    href={`/approved-works/${String(row._id)}`}
+                    className="whitespace-normal break-words font-semibold text-emerald-600 hover:underline"
+                    title={row.workName}
+                >
                     {row.workName}
-                </div>
+                </Link>
             )
         },
         {
@@ -428,22 +463,6 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
         }
     ];
 
-    const renderActions = (row: { _id?: unknown; [key: string]: unknown }) => (
-        <div className="flex items-center justify-end space-x-3">
-            <Link href={`/approved-works/${String(row._id)}`} className="text-gray-600 hover:text-gray-900 p-1" title="View Details">
-                <Eye className="w-5 h-5" />
-            </Link>
-            <Link href={`/approved-works/${String(row._id)}/edit`} className="text-emerald-600 hover:text-emerald-900 p-1" title="Edit Item">
-                <Edit2 className="w-5 h-5" />
-            </Link>
-            <GenericDeleteButton 
-                itemId={String(row._id)} 
-                itemName={String(row.workName ?? '')} 
-                apiPath="/api/approved-works" 
-            />
-        </div>
-    );
-
     return (
         <ListPageLayout
             title="Approved Works"
@@ -454,12 +473,33 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
             filterActive={!!params.filter || !!params.search || Object.values(filterFields).some(f => f.val)}
             clearFiltersHref="/approved-works"
         >
+            <Suspense fallback={<div className="mb-6 h-24 animate-pulse rounded-2xl bg-slate-50" />}>
+                <QueryFilterBar
+                    title="Filter Approved Works"
+                    fields={[
+                        {
+                            kind: 'select',
+                            name: 'filter',
+                            label: 'Workflow stage',
+                            options: withCurrentValue(WORKFLOW_FILTERS.map((item) => item.value), params.filter),
+                            labels: Object.fromEntries(WORKFLOW_FILTERS.map((item) => [item.value, item.label])),
+                        },
+                        { kind: 'select', name: 'subDivision', label: 'Sub Division', options: withCurrentValue(subDivisions, typedParams.subDivision), sentinel: ['Unspecified'] },
+                        { kind: 'select', name: 'estimateConsultant', label: 'Consultant', options: withCurrentValue(consultants, typedParams.estimateConsultant), sentinel: ['Unspecified'] },
+                        { kind: 'select', name: 'approvalYear', label: 'Approval Year', options: withCurrentValue(approvalYears, typedParams.approvalYear), sentinel: ['Unspecified'] },
+                        { kind: 'select', name: 'roadCategory', label: 'Road Category', options: withCurrentValue(roadCategories, typedParams.roadCategory), sentinel: ['Unspecified'] },
+                        { kind: 'multi', name: 'workType', label: 'Work Type', options: workTypes, sentinel: 'Unspecified' },
+                        { kind: 'select', name: 'schemeName', label: 'Scheme', options: withCurrentValue(schemes, typedParams.schemeName), sentinel: ['Unspecified'] },
+                        { kind: 'select', name: 'natureOfWork', label: 'Nature of Work', options: withCurrentValue(natures, typedParams.natureOfWork), sentinel: ['Unclassified'] },
+                        { kind: 'date', name: 'jobNumberApprovalDate', label: 'Approval Date', urlFormat: 'DD/MM/YYYY' },
+                    ]}
+                />
+            </Suspense>
             <div className="approved-works-table">
                 <DataTable
                     columns={columns}
                     data={serializedWorks}
                     emptyMessage="No works found matching the criteria."
-                    actions={renderActions}
                     fixedLayout
                 />
                 <Suspense fallback={<div className="h-10 w-full bg-gray-50 animate-pulse mt-4 rounded-md" />}>

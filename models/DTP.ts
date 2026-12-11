@@ -26,6 +26,7 @@ const DTPSchema: Schema = new Schema({
 });
 
 DTPSchema.index({ tsId: 1 });
+DTPSchema.index({ createdAt: -1 });
 
 if (process.env.NODE_ENV !== 'production') delete mongoose.models.DTP;
 const DTP: Model<IDTP> = mongoose.models.DTP || mongoose.model<IDTP>('DTP', DTPSchema);

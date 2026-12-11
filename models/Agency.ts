@@ -22,6 +22,10 @@ const AgencySchema: Schema = new Schema({
     timestamps: true,
 });
 
+// Contractor lookups use collation({ locale: 'en', strength: 2 }); the index
+// must be created with the same collation to be usable by those queries.
+AgencySchema.index({ name: 1 }, { collation: { locale: 'en', strength: 2 } });
+
 // Avoid recompiling model in watch mode
 if (process.env.NODE_ENV !== 'production') {
     if (mongoose.models.Agency) {

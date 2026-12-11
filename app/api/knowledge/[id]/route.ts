@@ -25,6 +25,27 @@ function normalizeTags(value: unknown): string[] {
     .slice(0, 20);
 }
 
+function normalizeFiles(value: unknown): { url: string; name: string; size?: number; contentType?: string }[] {
+  if (!Array.isArray(value)) return [];
+  const files: { url: string; name: string; size?: number; contentType?: string }[] = [];
+  for (const entry of value) {
+    const record = (entry || {}) as Record<string, unknown>;
+    const url = String(record.url || '').trim();
+    const name = String(record.name || '').trim();
+    if (!/^https?:\/\//i.test(url) || !name) continue;
+    const size = Number(record.size) || 0;
+    const contentType = String(record.contentType || '').trim();
+    files.push({
+      url,
+      name: name.slice(0, 200),
+      ...(size > 0 ? { size } : {}),
+      ...(contentType ? { contentType } : {}),
+    });
+    if (files.length >= 20) break;
+  }
+  return files;
+}
+
 async function canManage(session: unknown, createdBy: string): Promise<boolean> {
   const uid = (session as { user?: { id?: string } } | null | undefined)?.user?.id;
   if (!uid) return false;
@@ -56,42 +77,59 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const rawVideoUrl = String(body?.videoUrl || '').trim();
-    const fileUrl = String(body?.fileUrl || '').trim();
-    const isVideo = !!rawVideoUrl;
+    const files = normalizeFiles(body?.files);
 
-    if (isVideo) {
-      if (!youtubeVideoId(rawVideoUrl)) {
-        return NextResponse.json({ success: false, error: 'Please enter a valid YouTube video link' }, { status: 400 });
+    // Backward compatibility: accept the old single-file payload shape.
+    if (files.length === 0) {
+      const legacyUrl = String(body?.fileUrl || '').trim();
+      const legacyName = String(body?.fileName || '').trim();
+      if (legacyUrl && legacyName) {
+        files.push({
+          url: legacyUrl,
+          name: legacyName,
+          size: Number(body?.fileSize) || undefined,
+        });
       }
-    } else if (!fileUrl) {
-      return NextResponse.json({ success: false, error: 'Please upload a document or add a YouTube link' }, { status: 400 });
     }
 
-    const kind = isVideo ? 'video' : 'document';
-    const previousFileUrl = existing.fileUrl;
+    if (rawVideoUrl && !youtubeVideoId(rawVideoUrl)) {
+      return NextResponse.json({ success: false, error: 'Please enter a valid YouTube video link' }, { status: 400 });
+    }
+
+    const hasFiles = files.length > 0;
+    if (!hasFiles && !rawVideoUrl) {
+      return NextResponse.json({ success: false, error: 'Please upload at least one file or add a YouTube link' }, { status: 400 });
+    }
+
+    const kind = hasFiles ? 'document' : 'video';
+    const primary = files[0];
+
+    const previousUrls = new Set<string>();
+    (existing.files || []).forEach((file: { url?: string }) => {
+      if (file?.url) previousUrls.add(file.url);
+    });
+    if (existing.fileUrl) previousUrls.add(existing.fileUrl);
 
     const update: Record<string, unknown> = {
       title: title.slice(0, 200),
       description: String(body?.description || '').trim(),
       kind,
       category: normalizeCategory(body?.category, kind),
+      files: hasFiles ? files : [],
       tags: normalizeTags(body?.tags),
     };
     const unset: Record<string, ''> = {};
 
-    if (isVideo) {
-      update.videoUrl = rawVideoUrl;
+    if (hasFiles) {
+      update.fileUrl = primary.url;
+      update.fileName = primary.name;
+      if (primary.size) update.fileSize = primary.size; else unset.fileSize = '';
+    } else {
       unset.fileUrl = '';
       unset.fileName = '';
       unset.fileSize = '';
-    } else {
-      update.fileUrl = fileUrl;
-      const fileName = String(body?.fileName || '').trim();
-      const fileSize = Number(body?.fileSize) || 0;
-      if (fileName) update.fileName = fileName; else unset.fileName = '';
-      if (fileSize) update.fileSize = fileSize; else unset.fileSize = '';
-      unset.videoUrl = '';
     }
+    if (rawVideoUrl) update.videoUrl = rawVideoUrl; else unset.videoUrl = '';
 
     const updated = await KnowledgeResource.findByIdAndUpdate(
       id,
@@ -102,10 +140,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ success: false, error: 'Knowledge resource not found' }, { status: 404 });
     }
 
-    // The old attachment is no longer referenced — clean it up.
-    if (previousFileUrl && previousFileUrl !== updated.fileUrl && previousFileUrl.includes('.blob.vercel-storage.com')) {
+    // Attachments that are no longer referenced — clean them up.
+    const nextUrls = new Set(files.map((file) => file.url));
+    for (const previousUrl of previousUrls) {
+      if (nextUrls.has(previousUrl) || !previousUrl.includes('.blob.vercel-storage.com')) continue;
       try {
-        await del(previousFileUrl);
+        await del(previousUrl);
       } catch (err) {
         console.warn('Failed to delete replaced file from Vercel Blob:', err);
       }
@@ -135,9 +175,16 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ success: false, error: 'You can only delete your own uploads' }, { status: 403 });
     }
 
-    if (existing.fileUrl && existing.fileUrl.includes('.blob.vercel-storage.com')) {
+    const urlsToDelete = new Set<string>();
+    (existing.files || []).forEach((file: { url?: string }) => {
+      if (file?.url) urlsToDelete.add(file.url);
+    });
+    if (existing.fileUrl) urlsToDelete.add(existing.fileUrl);
+
+    for (const url of urlsToDelete) {
+      if (!url.includes('.blob.vercel-storage.com')) continue;
       try {
-        await del(existing.fileUrl);
+        await del(url);
       } catch (err) {
         console.warn('Failed to delete file from Vercel Blob:', err);
       }

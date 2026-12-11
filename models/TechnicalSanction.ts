@@ -24,6 +24,9 @@ const TechnicalSanctionSchema: Schema = new Schema({
     timestamps: true,
 });
 
+TechnicalSanctionSchema.index({ workName: 1 });
+TechnicalSanctionSchema.index({ tsDate: -1 });
+
 // Avoid recompiling model in watch mode
 const TechnicalSanction: Model<ITechnicalSanction> = mongoose.models.TechnicalSanction || mongoose.model<ITechnicalSanction>('TechnicalSanction', TechnicalSanctionSchema);
 

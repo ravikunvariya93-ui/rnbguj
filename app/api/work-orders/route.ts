@@ -44,23 +44,32 @@ export async function GET(req: Request) {
     await dbConnect();
     try {
         const { searchParams } = new URL(req.url);
-        const page = parseInt(searchParams.get('page') || '1', 10);
-        const limit = parseInt(searchParams.get('limit') || '100', 10);
+        const parsedPage = parseInt(searchParams.get('page') || '1', 10);
+        const parsedLimit = parseInt(searchParams.get('limit') || '100', 10);
+        const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+        const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 1000) : 100;
         const skip = (page - 1) * limit;
 
-        const total = await WorkOrder.countDocuments({});
-        const workOrders = await WorkOrder.find({})
-            .populate({
-                path: 'loaId',
-                populate: { 
-                    path: 'tenderId',
-                    populate: { path: 'packageId' }
-                }
-            })
-            .sort({ createdAt: -1 })
-            .skip(skip)
-            .limit(limit)
-            .lean();
+        // Project only the fields the bill form consumes; the full tender
+        // document includes bidders and is much larger than needed here.
+        const [total, workOrders] = await Promise.all([
+            WorkOrder.countDocuments({}),
+            WorkOrder.find({})
+                .select('_id securityDepositAmount stipulatedCompletionDate loaId')
+                .populate({
+                    path: 'loaId',
+                    select: 'tenderId',
+                    populate: {
+                        path: 'tenderId',
+                        select: 'packageId packageName contractorName contractPrice estimatedAmount aboveBelowPercentage aboveBelowInWord',
+                        populate: { path: 'packageId', select: 'packageName workType budgetHead works.workName works.amount' }
+                    }
+                })
+                .sort({ createdAt: -1 })
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+        ]);
             
         return NextResponse.json({ 
             success: true, 

@@ -1,14 +1,12 @@
 import { Suspense } from 'react';
 import dbConnect from '@/lib/db';
+import { getDashboardBaseData } from '@/lib/dashboardData';
 import { timed } from '@/lib/perf';
 import Tender from '@/models/Tender';
 import Approval from '@/models/Approval';
 import LOA from '@/models/LOA';
 import WorkOrder from '@/models/WorkOrder';
-import Package from '@/models/Package';
 import ApprovedWork from '@/models/ApprovedWork';
-import TechnicalSanction from '@/models/TechnicalSanction';
-import DTP from '@/models/DTP';
 import DataTable from '@/components/DataTable';
 import Badge, { toneForTenderStatus } from '@/components/ui/Badge';
 import SearchBar from '@/components/SearchBar';
@@ -111,12 +109,8 @@ export default async function Home({ searchParams }: Props) {
 
     const session = await timed('auth', () => auth(), debugPerf);
     const auditorSubDivision = getScopedSubDivision(session?.user);
-    const approvedWorkFilter: Record<string, unknown> = { workType: { $in: ['Road', 'Structure'] } };
-    if (auditorSubDivision) {
-        approvedWorkFilter.subDivision = auditorSubDivision;
-    }
 
-    const [
+    const {
         allPackages,
         allApprovedWorks,
         allTechnicalSanctions,
@@ -124,17 +118,8 @@ export default async function Home({ searchParams }: Props) {
         allTenders,
         allApprovals,
         allLOAs,
-        allWorkOrders
-    ] = await timed('dashboard queries', () => Promise.all([
-        Package.find({}).select('_id packageName workType works.workName').lean(),
-        ApprovedWork.find(approvedWorkFilter as unknown as Parameters<typeof ApprovedWork.find>[0]).select('_id workName').lean(),
-        TechnicalSanction.find({}).select('workName').lean(),
-        DTP.find({}).select('tsId dtpApprovalDate tenderAmount').lean(),
-        Tender.find({}).select('_id packageId proposalDate tenderApprovalDate acceptanceLetterDate workOrderDate estimatedAmount contractPrice cancelled').lean(),
-        Approval.find({}).select('tenderId proposalDate tenderApprovalDate notRequired').lean(),
-        LOA.find({}).select('_id tenderId acceptanceLetterDate').lean(),
-        WorkOrder.find({}).select('loaId workOrderDate').lean()
-    ]), debugPerf);
+        allWorkOrders,
+    } = await timed('dashboard queries', () => getDashboardBaseData(auditorSubDivision || ''), debugPerf);
 
     // Normalize strings for fuzzy matching
     const normalizeString = (str: string | null | undefined) => (str || '').trim().toLowerCase().replace(/\s+/g, ' ');

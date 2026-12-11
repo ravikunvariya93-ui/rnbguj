@@ -41,13 +41,14 @@ export function withApi<Args extends unknown[] = []>(
   const { roles, requireAuth = true } = opts;
   return async (...args: Args): Promise<Response | NextResponse> => {
     try {
-      await dbConnect();
+      // Authenticate first so rejected requests never pay for a Mongo connect.
       const session = (await auth()) as ApiSession | null;
       if (requireAuth && !session?.user) return unauthorized();
       const role = (session?.user as { role?: string } | undefined)?.role;
       if (roles && roles.length > 0 && (!role || !roles.includes(role))) {
         return unauthorized();
       }
+      await dbConnect();
       return await handler({ session: session as ApiSession, role }, ...args);
     } catch (error) {
       logger.error('API unhandled error:', error);

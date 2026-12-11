@@ -12,6 +12,7 @@ import CommitteeFilterBar from './CommitteeFilterBar';
 import ListPageLayout from '@/components/ListPageLayout';
 import DataTable from '@/components/DataTable';
 import { parsePagination } from '@/lib/queryHelpers';
+import { getCommitteeFilterOptions } from '@/lib/referenceData';
 import type { ListPageSearchParams, Column } from '@/lib/types';
 
 import { formatDate, parseDateStr } from '@/lib/dateUtils';
@@ -94,15 +95,9 @@ export default async function CommitteeListPage({ searchParams }: Props) {
 
     const params = await searchParams;
     
-    // Fetch unique/distinct values for filter selectors
-    const [subDivisionsPkg, subDivisionsAw, workTypesPkg, workTypesAw, budgetHeadsPkg, budgetHeadsAw] = await Promise.all([
-        Package.distinct('subDivision'),
-        ApprovedWork.distinct('subDivision'),
-        Package.distinct('workType'),
-        ApprovedWork.distinct('workType'),
-        Package.distinct('budgetHead'),
-        ApprovedWork.distinct('budgetHead'),
-    ]);
+    // Fetch unique/distinct values for filter selectors (cached across requests)
+    const { subDivisionsPkg, subDivisionsAw, workTypesPkg, workTypesAw, budgetHeadsPkg, budgetHeadsAw } =
+        await getCommitteeFilterOptions();
     const subDivisions = Array.from(new Set([...subDivisionsPkg, ...subDivisionsAw])).filter(Boolean).sort() as string[];
     const workTypes = Array.from(new Set(['Pending', ...workTypesPkg, ...workTypesAw])).filter(Boolean).sort() as string[];
     const budgetHeads = Array.from(new Set(['Pending', ...budgetHeadsPkg, ...budgetHeadsAw])).filter(Boolean).sort() as string[];
@@ -411,7 +406,9 @@ export default async function CommitteeListPage({ searchParams }: Props) {
                 { committee: 'Not Determined' }
             ]
         })),
-        Package.find(query as unknown as Parameters<typeof Package.find>[0]).lean(),
+        Package.find(query as unknown as Parameters<typeof Package.find>[0])
+            .select('packageName subDivision workType budgetHead committee committeeDate works createdAt estimatedAmount')
+            .lean(),
         ApprovedWork.find({}).select('workName subDivision workType budgetHead').lean() as unknown as WorkNameDoc[],
         Tender.find({ cancelled: { $ne: true } }).select('_id packageId acceptanceLetterDate contractorName estimatedAmount contractPrice aboveBelowPercentage aboveBelowInWord bidders').lean(),
         LOA.find({}).select('tenderId acceptanceLetterDate').lean(),

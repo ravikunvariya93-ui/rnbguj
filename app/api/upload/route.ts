@@ -30,12 +30,20 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'File too large. Max 10MB.' }, { status: 400 });
         }
 
-        // Validate file type (PDF, Word and common photo formats)
-        const allowedExtensions = ['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif'];
-        const allowedMime = new Set(['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
+        // Validate by extension. Browsers report inconsistent MIME types for
+        // KML/KMZ/CAD files, so trusting the extension is more reliable here.
+        const allowedExtensions = [
+            '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.csv', '.ppt', '.pptx', '.txt', '.rtf',
+            '.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.gif', '.bmp',
+            '.mp4', '.webm', '.mov', '.m4v', '.ogg', '.ogv',
+            '.kml', '.kmz', '.zip', '.rar', '.7z', '.dwg', '.dxf',
+        ];
         const ext = path.extname(file.name).toLowerCase();
-        if (!allowedExtensions.includes(ext) || (file.type && !allowedMime.has(file.type))) {
-            return NextResponse.json({ error: 'Invalid file type. Only PDF, Word and image files are permitted.' }, { status: 400 });
+        if (!allowedExtensions.includes(ext)) {
+            return NextResponse.json(
+                { error: 'Unsupported file type. Allowed: photos, videos, PDF, Word, Excel, PowerPoint, KML/KMZ, ZIP, DWG/DXF.' },
+                { status: 400 }
+            );
         }
 
         // Sanitize and create unique filename
@@ -46,12 +54,36 @@ export async function POST(req: NextRequest) {
         // Upload to Vercel Blob — don't trust client MIME
         const contentTypeByExt: Record<string, string> = {
             '.pdf': 'application/pdf',
+            '.doc': 'application/msword',
+            '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            '.xls': 'application/vnd.ms-excel',
+            '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            '.csv': 'text/csv',
+            '.ppt': 'application/vnd.ms-powerpoint',
+            '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            '.txt': 'text/plain',
+            '.rtf': 'application/rtf',
             '.png': 'image/png',
             '.jpg': 'image/jpeg',
             '.jpeg': 'image/jpeg',
             '.webp': 'image/webp',
             '.heic': 'image/heic',
             '.heif': 'image/heif',
+            '.gif': 'image/gif',
+            '.bmp': 'image/bmp',
+            '.mp4': 'video/mp4',
+            '.webm': 'video/webm',
+            '.mov': 'video/quicktime',
+            '.m4v': 'video/x-m4v',
+            '.ogg': 'video/ogg',
+            '.ogv': 'video/ogg',
+            '.kml': 'application/vnd.google-earth.kml+xml',
+            '.kmz': 'application/vnd.google-earth.kmz',
+            '.zip': 'application/zip',
+            '.rar': 'application/vnd.rar',
+            '.7z': 'application/x-7z-compressed',
+            '.dwg': 'application/acad',
+            '.dxf': 'application/dxf',
         };
         const contentType = contentTypeByExt[ext] || 'application/octet-stream';
         const blob = await put(`${subfolder}/${finalFilename}`, file, {

@@ -155,6 +155,11 @@ TenderSchema.index({ cancelled: 1 });
 TenderSchema.index({ tenderNoticeYear: 1 });
 TenderSchema.index({ createdAt: -1 });
 TenderSchema.index({ packageId: 1, trialNo: -1 });
+TenderSchema.index({ proposalDate: 1 });
+TenderSchema.index({ tenderApprovalDate: 1 });
+TenderSchema.index({ acceptanceLetterDate: 1 });
+TenderSchema.index({ workOrderDate: 1 });
+TenderSchema.index({ contractorName: 1 });
 
 // Avoid recompiling model in watch mode
 if (process.env.NODE_ENV !== 'production') delete mongoose.models.Tender;

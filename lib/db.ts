@@ -44,6 +44,17 @@ async function dbConnect() {
   if (!cached.promise) {
     const opts = {
       bufferCommands: false,
+      // M0 is connection-limited; the driver default (100) multiplied by
+      // serverless instances exhausts the cluster's allowed connections.
+      maxPoolSize: 10,
+      minPoolSize: 1,
+      // Fail fast instead of the default 30s server selection on a bad region.
+      serverSelectionTimeoutMS: 5000,
+      connectTimeoutMS: 10000,
+      socketTimeoutMS: 45000,
+      maxIdleTimeMS: 60000,
+      // Never build indexes from a cold lambda; run scripts/ensure_indexes.mjs.
+      autoIndex: process.env.NODE_ENV !== 'production',
     };
 
     cached.promise = mongoose.connect(MONGODB_URI, opts).then((mongoose) => {

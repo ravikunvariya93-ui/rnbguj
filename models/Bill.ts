@@ -150,6 +150,8 @@ const BillSchema: Schema = new Schema({
 
 BillSchema.index({ workOrderId: 1 });
 BillSchema.index({ workOrderId: 1, runningBillNumber: 1 }, { unique: true, sparse: true });
+BillSchema.index({ billDate: 1 });
+BillSchema.index({ createdAt: -1 });
 
 if (process.env.NODE_ENV !== 'production') delete mongoose.models.Bill;
 
