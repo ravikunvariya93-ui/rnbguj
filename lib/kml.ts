@@ -11,8 +11,10 @@ function escapeXml(value: string): string {
 }
 
 function pointPlacemark(name: string, description: string, lat: number, lng: number, at?: string): string {
-    const time = at ? `<TimeStamp><when>${escapeXml(at)}</when></TimeStamp>` : '';
-    return `<Placemark><name>${escapeXml(name)}</name><description>${escapeXml(description)}</description>${time}<Point><coordinates>${lng},${lat},0</coordinates></Point></Placemark>`;
+    // Note: intentionally no <TimeStamp> element — some KML viewers/validators
+    // reject it as unsupported. Preserve the time as description text instead.
+    const fullDescription = at ? `${description} | ${at}` : description;
+    return `<Placemark><name>${escapeXml(name)}</name><description>${escapeXml(fullDescription)}</description><Point><coordinates>${lng},${lat},0</coordinates></Point></Placemark>`;
 }
 
 export interface ViaWaypoint {
