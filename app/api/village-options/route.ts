@@ -70,7 +70,7 @@ export const POST = withApi(async ({ session }, request: Request) => {
     const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 80) : '';
     if (!name) return badRequest('Village name is required.');
     const taluka = typeof body?.taluka === 'string' ? body.taluka.trim().slice(0, 80) : '';
-    const key = normalizeVillageKey(name);
+    const key = `${normalizeVillageKey(name)}|${taluka.toLowerCase()}`;
     const option = await VillageOption.findOneAndUpdate(
         { key },
         { $set: { key, name, taluka, active: true } },
