@@ -83,5 +83,8 @@ export const PROGRESS_WRITE_ROLES: string[] = [ROLES.ADMIN, ROLES.SUPERVISOR, RO
 /** Roles allowed to delete site-progress entries */
 export const PROGRESS_DELETE_ROLES: string[] = [ROLES.ADMIN, ROLES.SUPERVISOR];
 
+/** Roles allowed to record and save AAE road surveys */
+export const ROAD_SURVEY_WRITE_ROLES: string[] = [ROLES.ADMIN, ROLES.AAE];
+
 /** All auditor role strings */
 export const ALL_AUDITOR_ROLES = Object.keys(AUDITOR_ROLE_SUBDIVISION_MAP);

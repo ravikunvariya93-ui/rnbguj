@@ -1,5 +1,7 @@
 'use client';
 
+import WorkRouteEndpointsField from '@/components/WorkRouteEndpointsField';
+
 interface BasicInfoSectionProps {
     formData: {
         workName: string;
@@ -12,9 +14,11 @@ interface BasicInfoSectionProps {
         estimateConsultant: string;
     };
     handleChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => void;
+    savedVillages: string[];
+    onVillagesChange: (villages: string[]) => void;
 }
 
-export default function BasicInfoSection({ formData, handleChange }: BasicInfoSectionProps) {
+export default function BasicInfoSection({ formData, handleChange, savedVillages, onVillagesChange }: BasicInfoSectionProps) {
     return (
         <div className="grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
             <div className="sm:col-span-6">
@@ -85,6 +89,16 @@ export default function BasicInfoSection({ formData, handleChange }: BasicInfoSe
                     <option value="Jesar">Jesar</option>
                     <option value="Vallabhipur">Vallabhipur</option>
                 </select>
+            </div>
+
+            <div className="sm:col-span-6">
+                <label className="block text-sm font-medium text-gray-700">Road Villages (Route Order)</label>
+                <p className="mb-2 text-xs text-gray-500">Add every village the road passes through, in order — Start, Via, End. Pick taluka to filter villages.</p>
+                <WorkRouteEndpointsField
+                    value={savedVillages}
+                    onChange={onVillagesChange}
+                    fallbackTaluka={formData.taluka || formData.subDivision}
+                />
             </div>
 
             <div className="sm:col-span-2">

@@ -29,6 +29,7 @@ export interface IApprovedWork extends Document {
     length: number;
     chainage: string;
     estimateConsultant: string;
+    savedVillages: string[];
     createdAt: Date;
     updatedAt: Date;
 }
@@ -63,6 +64,7 @@ const ApprovedWorkSchema: Schema = new Schema({
     chainage: { type: String },
     estimateConsultant: { type: String },
     remarks: { type: String },
+    savedVillages: { type: [String], default: [] },
 }, {
     timestamps: true,
 });

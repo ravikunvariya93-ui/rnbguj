@@ -26,6 +26,7 @@ export const MODULES: AccessModule[] = [
   { key: 'excess-proposals',    label: 'Excess Proposal', href: '/excess-proposals' },
   { key: 'time-limit-proposals', label: 'Time Limit Proposal', href: '/time-limit-proposals' },
   { key: 'contractors',         label: 'Contractor List', href: '/contractors' },
+  { key: 'road-registry',       label: 'Road Registry',   href: '/road-registry' },
   { key: 'knowledge',           label: 'Knowledge Center', href: '/knowledge' },
   { key: 'reports',             label: 'Reports',         href: '/reports' },
   { key: 'admin',               label: 'Administration',  href: '/admin/users' },
@@ -55,6 +56,7 @@ export const OFFICE_TYPE_LABELS: Record<string, string> = {
 
 const FULL_APP = ALL_MODULE_KEYS.filter((k) => k !== 'admin');
 const NO_BILLS = FULL_APP.filter((k) => k !== 'bills');
+const NO_BILLS_NO_ROAD = NO_BILLS.filter((k) => k !== 'road-registry');
 
 export interface RoleSeed {
   key: string;
@@ -67,7 +69,7 @@ export const ROLE_SEEDS: RoleSeed[] = [
   { key: 'TENDERCLERK', label: 'Tender Clerk',                        modules: NO_BILLS },
   { key: 'AAE',         label: 'Additional Assistant Engineer (AAE)', modules: NO_BILLS },
   { key: 'DEE',         label: 'Deputy Executive Engineer (DEE)',     modules: NO_BILLS },
-  { key: 'SDC',         label: 'Sub Divisional Clerk (SDC)',          modules: NO_BILLS },
+  { key: 'SDC',         label: 'Sub Divisional Clerk (SDC)',          modules: NO_BILLS_NO_ROAD },
 ];
 
 export const ROLE_SEED_MAP: Record<string, RoleSeed> = Object.fromEntries(

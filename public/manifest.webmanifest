@@ -28,6 +28,12 @@
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
+      "name": "Road Registry",
+      "short_name": "Roads",
+      "url": "/road-registry",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
       "name": "Bills",
       "short_name": "Bills",
       "url": "/bills",

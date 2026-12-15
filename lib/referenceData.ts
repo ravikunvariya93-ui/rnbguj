@@ -4,6 +4,7 @@ import Package from '@/models/Package';
 import Tender from '@/models/Tender';
 import WorkOrder from '@/models/WorkOrder';
 import { cleanOptions } from '@/lib/filterParams';
+import RuralRoad from '@/models/RuralRoad';
 
 // Filter dropdown data changes rarely but is re-queried on every list render.
 // Cache it for 5 minutes to remove 5-12 round trips per page view.
@@ -117,6 +118,29 @@ export const getTenderFilterOptions = unstable_cache(
     };
   },
   ['reference:tender-filter-options:v1'],
+  { revalidate: 300 },
+);
+
+export const getRoadFilterOptions = unstable_cache(
+  async () => {
+    const [talukas, subDivisions, roadCategories, surfaceTypes, fromVillages, toVillages] = await Promise.all([
+      RuralRoad.distinct('taluka'),
+      RuralRoad.distinct('subDivision'),
+      RuralRoad.distinct('roadCategory'),
+      RuralRoad.distinct('surfaceType'),
+      RuralRoad.distinct('fromVillage'),
+      RuralRoad.distinct('toVillage'),
+    ]);
+    return {
+      talukas: cleanOptions(talukas),
+      subDivisions: cleanOptions(subDivisions),
+      roadCategories: cleanOptions(roadCategories),
+      surfaceTypes: cleanOptions(surfaceTypes),
+      fromVillages: cleanOptions(fromVillages),
+      toVillages: cleanOptions(toVillages),
+    };
+  },
+  ['reference:road-filter-options:v1'],
   { revalidate: 300 },
 );
 

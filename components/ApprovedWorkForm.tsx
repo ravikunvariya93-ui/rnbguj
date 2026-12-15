@@ -84,6 +84,10 @@ export default function ApprovedWorkForm({ initialData = {}, isEditing = false }
         }
     }, []);
 
+    const [savedVillages, setSavedVillages] = useState<string[]>(
+        Array.isArray(initialData?.savedVillages) ? initialData.savedVillages : []
+    );
+
     const [formData, setFormData] = useState<FormData>({
         circle: 'Panchayat R&B Circle, Rajkot',
         district: 'Bhavnagar',
@@ -141,7 +145,7 @@ export default function ApprovedWorkForm({ initialData = {}, isEditing = false }
 
         try {
             // Parse DD/MM/YYYY to ISO Date if present
-            const submissionData = { ...formData };
+            const submissionData = { ...formData, savedVillages };
 
             if (submissionData.jobNumberApprovalDate) {
                 const cleanDate = String(submissionData.jobNumberApprovalDate).trim();
@@ -246,7 +250,12 @@ export default function ApprovedWorkForm({ initialData = {}, isEditing = false }
 
         <form onSubmit={handleSubmit} className="space-y-8 divide-y divide-gray-200 bg-white p-8 shadow rounded-lg">
             
-            <BasicInfoSection formData={formData} handleChange={handleChange} />
+            <BasicInfoSection
+                formData={formData}
+                handleChange={handleChange}
+                savedVillages={savedVillages}
+                onVillagesChange={setSavedVillages}
+            />
 
             <BudgetSection formData={formData} handleChange={handleChange} />
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rnbguj-static-v2';
+const CACHE_NAME = 'rnbguj-static-v4';
 const CACHE_PREFIX = 'rnbguj-static-';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE_URLS = [
@@ -11,11 +11,13 @@ const PRECACHE_URLS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(
-        PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: 'no-cache' })))
+    caches.open(CACHE_NAME)
+      .then((cache) =>
+        Promise.allSettled(
+          PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: 'no-cache' })))
+        )
       )
-    )
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -58,12 +60,12 @@ self.addEventListener('fetch', (event) => {
   if (!isStaticAsset) return;
 
   event.respondWith(
-    caches.match(request).then((cached) => cached || fetch(request).then((response) => {
+    fetch(request).then((response) => {
       if (response.ok) {
         const copy = response.clone();
         caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
       }
       return response;
-    }))
+    }).catch(async () => (await caches.match(request)) || Response.error())
   );
 });

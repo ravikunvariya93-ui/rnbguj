@@ -6,11 +6,12 @@ import Link from 'next/link';
 import { 
     ArrowLeft, Save, Edit2, Plus, Trash2, CheckCircle2, XCircle, X, Loader2, 
     FileText, Settings, Award, Check, Receipt, AlertCircle, FileCheck, Layers, ClipboardCheck,
-    Briefcase, Percent
+    Briefcase, Percent, Route
 } from 'lucide-react';
 import { parseDateStr, formatDate, formatDateForInput } from '@/lib/dateUtils';
 import SearchableSelect from '@/components/SearchableSelect';
 import BillForm from '@/components/BillForm';
+import WorkRouteEndpointsField from '@/components/WorkRouteEndpointsField';
 
 interface ApprWorkEntry {
     workId?: string | { _id?: string; workName?: string; tsAmount?: number | string } | null;
@@ -49,6 +50,16 @@ interface ApprovedWorkDoc {
     chainage?: string;
     estimateConsultant?: string;
     remarks?: string;
+    savedVillages?: string[];
+}
+
+interface LinkedRoadRef {
+    _id: string;
+    name: string;
+    fromVillage: string;
+    toVillage: string;
+    hasSurvey: boolean;
+    featureCount: number;
 }
 
 interface TsDoc {
@@ -209,6 +220,7 @@ interface WorkFormState {
     chainage?: string;
     estimateConsultant?: string;
     remarks?: string;
+    savedVillages?: string[];
 }
 
 interface TsFormState {
@@ -312,6 +324,8 @@ interface ApprovedWorkDetailClientProps {
     workOrder: ApprWorkOrderDoc;
     bills: ApprBillRef[];
     maxAgreementNos?: Record<string, number>;
+    canWriteRoadSurvey: boolean;
+    linkedRoad: LinkedRoadRef | null;
 }
 
 type SectionType = 'work' | 'ts' | 'package' | 'dtp' | 'tender' | 'approval' | 'loa' | 'workOrder' | 'bills';
@@ -328,6 +342,8 @@ export default function ApprovedWorkDetailClient({
     workOrder: initialWorkOrder,
     bills: initialBills,
     maxAgreementNos = {},
+    canWriteRoadSurvey,
+    linkedRoad,
 }: ApprovedWorkDetailClientProps) {
     const router = useRouter();
     
@@ -465,6 +481,7 @@ export default function ApprovedWorkDetailClient({
                 chainage: work.chainage || '',
                 estimateConsultant: work.estimateConsultant || '',
                 remarks: work.remarks || '',
+                savedVillages: work.savedVillages || [],
             });
         } else if (section === 'ts') {
             setTsForm({
@@ -1256,6 +1273,16 @@ export default function ApprovedWorkDetailClient({
                                                 </td>
                                             </tr>
                                             <tr>
+                                                <td className="excel-label">Route Villages</td>
+                                                <td className="excel-value" colSpan={3}>
+                                                    <WorkRouteEndpointsField
+                                                        value={workForm.savedVillages || []}
+                                                        onChange={(villages) => setWorkForm((prev) => ({ ...prev, savedVillages: villages }))}
+                                                        fallbackTaluka={workForm.taluka || workForm.subDivision}
+                                                    />
+                                                </td>
+                                            </tr>
+                                            <tr>
                                                 <td className="excel-label">Constituency Name</td>
                                                 <td className="excel-value">
                                                     <input type="text" name="constituencyName" value={workForm.constituencyName} onChange={handleWorkFieldChange} className="excel-cell-input" />
@@ -1335,6 +1362,10 @@ export default function ApprovedWorkDetailClient({
                                             <td className="excel-value w-[30%]">{work.subDivision || '-'} / {work.taluka || '-'}</td>
                                         </tr>
                                         <tr>
+                                            <td className="excel-label">Route Villages</td>
+                                            <td className="excel-value" colSpan={3}>{(work.savedVillages || []).join(' → ') || '-'}</td>
+                                        </tr>
+                                        <tr>
                                             <td className="excel-label">Constituency Name</td>
                                             <td className="excel-value">{work.constituencyName || '-'}</td>
                                             <td className="excel-label">Budget Head / Type</td>
@@ -1363,6 +1394,73 @@ export default function ApprovedWorkDetailClient({
                                     </tbody>
                                 </table>
                             </div>
+                        )}
+                    </div>
+                </div>
+
+                <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+                    <div className="px-6 py-4 bg-gradient-to-r from-slate-50 to-white border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+                        <div className="flex items-center gap-3">
+                            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
+                                <Route className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <h3 className="font-bold text-slate-800">Rural Road Registry</h3>
+                                <p className="text-xs text-slate-400 font-medium">GPS condition survey, structures and KML/KMZ for this road</p>
+                            </div>
+                        </div>
+                        {canWriteRoadSurvey && !linkedRoad && (work.savedVillages || []).length >= 2 && (
+                            <button
+                                type="button"
+                                onClick={async () => {
+                                    try {
+                                        const sv = work.savedVillages || [];
+                                        const r = await fetch('/api/road-registry', {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({
+                                                name: work.workName || `${sv[0]} ${sv[sv.length - 1]} Road`,
+                                                fromVillage: sv[0],
+                                                toVillage: sv[sv.length - 1],
+                                                taluka: work.taluka || '',
+                                                subDivision: work.subDivision || '',
+                                                roadCategory: work.roadCategory || '',
+                                                approvedWork: workId,
+                                            }),
+                                        });
+                                        if (!r.ok) throw new Error('Failed to create registry road');
+                                        showToast('success', 'Registry road created!');
+                                        router.refresh();
+                                    } catch {
+                                        showToast('error', 'Failed to create registry road');
+                                    }
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                            >
+                                <Plus className="h-3.5 w-3.5" /> Create registry road
+                            </button>
+                        )}
+                    </div>
+                    <div className="p-6 text-sm">
+                        {linkedRoad ? (
+                            <div className="flex flex-wrap items-center gap-3">
+                                <Link href={`/road-registry/${linkedRoad._id}`} className="font-bold text-emerald-600 hover:underline">
+                                    {linkedRoad.name}
+                                </Link>
+                                <span className="text-slate-400">{linkedRoad.fromVillage} to {linkedRoad.toVillage}</span>
+                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${linkedRoad.hasSurvey ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                                    {linkedRoad.hasSurvey ? `Surveyed · ${linkedRoad.featureCount} features` : 'Survey pending'}
+                                </span>
+                                <Link href={`/road-registry/${linkedRoad._id}`} className="text-xs font-bold text-slate-500 hover:text-emerald-700">
+                                    Open in Road Registry →
+                                </Link>
+                            </div>
+                        ) : (
+                            <p className="text-slate-500">
+                                {(work.savedVillages || []).length >= 2
+                                    ? 'No registry road is linked to this work yet. Save the work with villages selected to auto-create one, or create it here.'
+                                    : 'Select at least two saved villages on this work to link it to the Rural Road Registry.'}
+                            </p>
                         )}
                     </div>
                 </div>

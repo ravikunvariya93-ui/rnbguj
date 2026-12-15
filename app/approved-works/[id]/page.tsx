@@ -8,6 +8,10 @@ import Approval from '@/models/Approval';
 import LOA from '@/models/LOA';
 import WorkOrder from '@/models/WorkOrder';
 import Bill from '@/models/Bill';
+import RuralRoad from '@/models/RuralRoad';
+import { auth } from '@/auth';
+import { hasServerRole } from '@/lib/serverRoles';
+import { ROAD_SURVEY_WRITE_ROLES } from '@/lib/roles';
 import { notFound } from 'next/navigation';
 import ApprovedWorkDetailClient from './ApprovedWorkDetailClient';
 
@@ -73,6 +77,22 @@ export default async function ApprovedWorkDetailPage({ params }: { params: Promi
 
     const work = await ApprovedWork.findById(id).lean() as unknown as WorkLeanDoc | null;
     if (!work) notFound();
+
+    const session = await auth();
+    const canWriteRoadSurvey = await hasServerRole(session, ROAD_SURVEY_WRITE_ROLES);
+
+    const linkedRoadDoc = await RuralRoad.findOne({ approvedWork: work._id })
+        .select('name fromVillage toVillage hasSurvey featureCount taluka')
+        .lean()
+        .catch(() => null);
+    const linkedRoad = linkedRoadDoc ? {
+        _id: linkedRoadDoc._id.toString(),
+        name: linkedRoadDoc.name,
+        fromVillage: linkedRoadDoc.fromVillage,
+        toVillage: linkedRoadDoc.toVillage,
+        hasSurvey: Boolean(linkedRoadDoc.hasSurvey),
+        featureCount: linkedRoadDoc.featureCount || 0,
+    } : null;
 
     const normalize = (s: string | null | undefined) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const workNameNorm = normalize(work.workName);
@@ -144,6 +164,8 @@ export default async function ApprovedWorkDetailPage({ params }: { params: Promi
             workOrder={(workOrder ? serialize(workOrder) : null) as unknown as DetailProps['workOrder']}
             bills={serialize(bills) as unknown as DetailProps['bills']}
             maxAgreementNos={maxAgreementNos}
+            canWriteRoadSurvey={canWriteRoadSurvey}
+            linkedRoad={linkedRoad}
         />
     );
 }

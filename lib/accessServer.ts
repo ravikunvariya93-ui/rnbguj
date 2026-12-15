@@ -69,6 +69,14 @@ export async function ensureAccessSeeded(): Promise<void> {
     { $addToSet: { modules: 'knowledge' } }
   ).catch(() => null);
 
+  // Additive grant: Road Registry is field/office work — only ADMIN, AAE,
+  // DEE and TENDERCLERK roles get it. Key-filtered on purpose: an unfiltered
+  // grant would also hand it to AUDITOR/SDC/custom roles.
+  await Role.updateMany(
+    { key: { $in: ['ADMIN', 'AAE', 'DEE', 'TENDERCLERK'] }, modules: { $ne: 'road-registry' } },
+    { $addToSet: { modules: 'road-registry' } }
+  ).catch(() => null);
+
   // Additive grant: Time Limit Proposal sits in the Bill group, so grant it
   // to every role that can already reach the Bill / Excess Proposal modules.
   await Role.updateMany(

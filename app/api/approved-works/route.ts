@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/db';
 import ApprovedWork from '@/models/ApprovedWork';
+import { sanitizeVillageNames } from '@/lib/villageOptions';
+import { ensureRegistryRoadForWork } from '@/lib/roadRegistryLink';
 
 export async function POST(request: Request) {
     try {
@@ -9,7 +11,10 @@ export async function POST(request: Request) {
 
         // Basic validation could go here
         delete body?.workNameGujarati;
+        delete body?.roadSurvey;
+        body.savedVillages = sanitizeVillageNames(body?.savedVillages);
         const work = await ApprovedWork.create(body);
+        await ensureRegistryRoadForWork(work.toObject());
 
         return NextResponse.json({ success: true, data: work }, { status: 201 });
     } catch (error: unknown) {

@@ -94,6 +94,7 @@ export function parsePagination(params: { page?: string; limit?: string }): {
 const ALLOWED_SORT_FIELDS = new Set([
     'createdAt', 'updatedAt', 'billDate', 'grossAmount', 'netPaidAmount',
     'name', 'workName', 'packageName', 'username', 'role',
+    'lengthKm', 'constructedYear', 'featureCount',
 ]);
 
 export function parseSort(
