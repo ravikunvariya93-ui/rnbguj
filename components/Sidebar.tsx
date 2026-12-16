@@ -84,7 +84,7 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
     // Main navigation is driven by the modules granted to the user's role.
     const filteredNavigation = useMemo(
         () =>
-            MODULES.filter((m) => m.key !== 'admin').map((m) => ({
+            MODULES.filter((m) => m.key !== 'admin' && m.key !== 'f1').map((m) => ({
                 name: m.label,
                 href: m.href,
                 icon: MODULE_ICONS[m.key] ?? FileText,
