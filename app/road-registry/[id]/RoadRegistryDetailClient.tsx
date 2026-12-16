@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 import WorkRouteEndpointsField from '@/components/WorkRouteEndpointsField';
 import AaeRoadMappingSection from '@/components/AaeRoadMappingSection';
+import KmlImportPanel from '@/components/KmlImportPanel';
+import TrackRoadForm from '@/components/TrackRoadForm';
 import { MAINTENANCE_TYPES, ROAD_CATEGORIES, ROAD_SURFACE_TYPES } from '@/lib/roadRegistry';
 import type { RoadSurvey } from '@/lib/roadSurvey';
 import type { ViaWaypoint } from '@/lib/kml';
@@ -39,25 +41,30 @@ interface RoadDoc {
     constructedYear?: number;
     contractorName?: string;
     approvedWork?: string;
+    f1?: string;
     survey?: RoadSurvey;
     surveyedBy?: string;
     surveyedAt?: string;
+    importedKmlFileName?: string;
+    importedKmlAt?: string;
+    trackRoad?: Parameters<typeof TrackRoadForm>[0]['initialTrackRoad'];
     hasSurvey?: boolean;
     featureCount?: number;
     maintenance?: MaintenanceEntry[];
 }
 
-interface LinkedWorkRef {
+interface LinkedRecordRef {
     _id: string;
-    workName?: string;
-    budgetHead?: string;
+    title: string;
+    kind: 'f1' | 'approved-works';
+    detail?: string;
 }
 
 interface RoadRegistryDetailClientProps {
     roadId: string;
     road: RoadDoc;
-    linkedWork: LinkedWorkRef | null;
-    relatedWorks: LinkedWorkRef[];
+    linkedRecord: LinkedRecordRef | null;
+    relatedRecords: LinkedRecordRef[];
     canWrite: boolean;
     viaWaypoints?: ViaWaypoint[];
 }
@@ -70,9 +77,9 @@ function deriveRouteVillages(r: { routeVillages?: string[]; fromVillage?: string
     return [r.fromVillage, ...(r.viaVillages || []), r.toVillage].filter((v): v is string => !!v);
 }
 
-export default function RoadRegistryDetailClient({ roadId, road: initialRoad, linkedWork, relatedWorks, canWrite, viaWaypoints }: RoadRegistryDetailClientProps) {
+export default function RoadRegistryDetailClient({ roadId, road: initialRoad, linkedRecord, relatedRecords, canWrite, viaWaypoints }: RoadRegistryDetailClientProps) {
     const router = useRouter();
-    const [road] = useState(initialRoad);
+    const road = initialRoad;
     const [editing, setEditing] = useState(false);
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState<{ visible: boolean; type: 'success' | 'error'; message: string }>({ visible: false, type: 'success', message: '' });
@@ -121,6 +128,7 @@ export default function RoadRegistryDetailClient({ roadId, road: initialRoad, li
                 constructedYear: numericOrUndefined(form.constructedYear),
                 contractorName: form.contractorName || '',
                 approvedWork: form.approvedWork || undefined,
+                f1: form.f1 || undefined,
             };
             const res = await fetch(`/api/road-registry/${roadId}`, {
                 method: 'PUT',
@@ -228,6 +236,14 @@ export default function RoadRegistryDetailClient({ roadId, road: initialRoad, li
                     )}
                 </div>
             </div>
+
+            {canWrite && (
+                <KmlImportPanel
+                    roadId={roadId}
+                    importedFileName={road.importedKmlFileName}
+                    importedAt={road.importedKmlAt}
+                />
+            )}
 
             <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
                 <div className="px-6 py-4 bg-gradient-to-r from-slate-50 to-white border-b border-slate-100 flex items-center gap-3">
@@ -376,28 +392,38 @@ export default function RoadRegistryDetailClient({ roadId, road: initialRoad, li
                 </div>
             </div>
 
-            {(linkedWork || relatedWorks.length > 0) && (
+            {(linkedRecord || relatedRecords.length > 0) && (
                 <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
                     <div className="px-6 py-4 bg-gradient-to-r from-slate-50 to-white border-b border-slate-100 flex items-center gap-3">
                         <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg"><Briefcase className="w-5 h-5" /></div>
                         <div>
-                            <h3 className="font-bold text-slate-800">Linked Approved Work</h3>
-                            <p className="text-xs text-slate-400 font-medium">Works sanctioned for this road</p>
+                            <h3 className="font-bold text-slate-800">Linked Records</h3>
+                            <p className="text-xs text-slate-400 font-medium">F1 and approved records for this road</p>
                         </div>
                     </div>
                     <div className="p-6 space-y-2 text-sm">
-                        {linkedWork && (
+                        {linkedRecord && (
                             <div>
                                 <span className="text-slate-400 font-medium">Linked: </span>
-                                <Link href={`/approved-works/${linkedWork._id}`} className="font-semibold text-emerald-600 hover:underline">{linkedWork.workName}</Link>
-                                {linkedWork.budgetHead && <span className="text-slate-400"> · {linkedWork.budgetHead}</span>}
+                                <Link
+                                    href={linkedRecord.kind === 'f1' ? `/f1/${linkedRecord._id}` : `/approved-works/${linkedRecord._id}`}
+                                    className="font-semibold text-emerald-600 hover:underline"
+                                >
+                                    {linkedRecord.title}
+                                </Link>
+                                {linkedRecord.detail && <span className="text-slate-400"> · {linkedRecord.detail}</span>}
                             </div>
                         )}
-                        {relatedWorks.filter((w) => w._id !== linkedWork?._id).map((w) => (
-                            <div key={w._id}>
+                        {relatedRecords.filter((record) => record._id !== linkedRecord?._id).map((record) => (
+                            <div key={record._id}>
                                 <span className="text-slate-400 font-medium">Related: </span>
-                                <Link href={`/approved-works/${w._id}`} className="font-semibold text-emerald-600 hover:underline">{w.workName}</Link>
-                                {w.budgetHead && <span className="text-slate-400"> · {w.budgetHead}</span>}
+                                <Link
+                                    href={record.kind === 'f1' ? `/f1/${record._id}` : `/approved-works/${record._id}`}
+                                    className="font-semibold text-emerald-600 hover:underline"
+                                >
+                                    {record.title}
+                                </Link>
+                                {record.detail && <span className="text-slate-400"> · {record.detail}</span>}
                             </div>
                         ))}
                     </div>
@@ -414,7 +440,18 @@ export default function RoadRegistryDetailClient({ roadId, road: initialRoad, li
                 surfaceCondition={road.surfaceCondition}
                 canWrite={canWrite}
                 viaWaypoints={viaWaypoints}
-            />
+            >
+                {canWrite && (
+                    <TrackRoadForm
+                        roadId={roadId}
+                        roadName={road.name}
+                        initialTrackRoad={road.trackRoad}
+                        initialSurfaceType={road.surfaceType}
+                        initialRoadCategory={road.roadCategory}
+                        canWrite={canWrite}
+                    />
+                )}
+            </AaeRoadMappingSection>
 
             <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
                 <div className="px-6 py-4 bg-gradient-to-r from-slate-50 to-white border-b border-slate-100 flex items-center gap-3">

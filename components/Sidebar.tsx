@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
 import { memo, useEffect, useMemo, useState } from 'react';
 import {
-    Building2, FileText, Home, CheckCircle,
+    Building2, FileText, Home, CheckCircle, FileSpreadsheet,
     Package, Layers, X, User, LogOut, Users, ClipboardList, TrendingUp, Landmark, BarChart3,
     Shield, MapPin, ChevronDown, BookOpen, ListTodo, Clock, GraduationCap, Route
 } from 'lucide-react';
@@ -29,6 +29,7 @@ interface SessionUser {
 const MODULE_ICONS: Record<string, typeof Home> = {
     dashboard: Home,
     tasks: ListTodo,
+    f1: FileSpreadsheet,
     'approved-works': CheckCircle,
     'technical-sanctions': Layers,
     packages: Package,
@@ -104,8 +105,8 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
         (Array.isArray(user.modules) && user.modules.length > 0)
     );
 
-    // PB group: Approved Work + TS
-    const PB_KEYS = ['approved-works', 'technical-sanctions'];
+    // PB group: F1 + Approved Work + TS
+    const PB_KEYS = ['f1', 'approved-works', 'technical-sanctions'];
     // Tender group: Package + Committee + Tender + Agreement + Contractor List
     const TENDER_KEYS = ['packages', 'committee', 'tenders', 'agreements', 'contractors'];
     // Bill group: Bill + Excess Proposal + Time Limit Proposal

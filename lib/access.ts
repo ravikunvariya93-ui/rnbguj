@@ -16,6 +16,7 @@ export interface AccessModule {
 export const MODULES: AccessModule[] = [
   { key: 'dashboard',           label: 'Dashboard',       href: '/' },
   { key: 'tasks',               label: 'Tasks',           href: '/tasks' },
+  { key: 'f1',                  label: 'F1',              href: '/f1' },
   { key: 'approved-works',      label: 'Approved Work',   href: '/approved-works' },
   { key: 'technical-sanctions', label: 'TS',              href: '/technical-sanctions' },
   { key: 'packages',            label: 'Package',         href: '/packages' },

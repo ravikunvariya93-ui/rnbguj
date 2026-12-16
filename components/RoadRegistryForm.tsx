@@ -4,12 +4,15 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
-import VillageOptionPicker from '@/components/VillageOptionPicker';
+import WorkRouteEndpointsField from '@/components/WorkRouteEndpointsField';
 import { ROAD_CATEGORIES, ROAD_SURFACE_TYPES } from '@/lib/roadRegistry';
 
 export interface RoadFormInitial {
     _id?: string;
     name?: string;
+    villages?: string[];
+    routeVillages?: string[];
+    viaVillages?: string[];
     fromVillage?: string;
     toVillage?: string;
     district?: string;
@@ -28,6 +31,12 @@ export interface RoadFormInitial {
 const SUB_DIVISIONS = ['Bhavnagar', 'Mahuva', 'Palitana', 'Talaja', 'Shihor', 'Vallabhipur'];
 const TALUKAS = ['Bhavnagar', 'Shihor', 'Umrala', 'Gariyadhar', 'Palitana', 'Mahuva', 'Talaja', 'Ghogha', 'Jesar', 'Vallabhipur'];
 
+function deriveRouteVillages(initial: RoadFormInitial): string[] {
+    if (Array.isArray(initial.villages) && initial.villages.length > 0) return initial.villages;
+    if (Array.isArray(initial.routeVillages) && initial.routeVillages.length > 0) return initial.routeVillages;
+    return [initial.fromVillage, ...(initial.viaVillages || []), initial.toVillage].filter((v): v is string => !!v);
+}
+
 interface RoadRegistryFormProps {
     initialData?: RoadFormInitial;
     isEditing?: boolean;
@@ -39,6 +48,7 @@ export default function RoadRegistryForm({ initialData = {}, isEditing = false }
     const [error, setError] = useState('');
     const [form, setForm] = useState({
         name: initialData.name || '',
+        villages: deriveRouteVillages(initialData),
         fromVillage: initialData.fromVillage || '',
         toVillage: initialData.toVillage || '',
         district: initialData.district || 'Bhavnagar',
@@ -57,14 +67,21 @@ export default function RoadRegistryForm({ initialData = {}, isEditing = false }
     const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
         setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
+    const setVillages = (villages: string[]) => setForm((prev) => ({
+        ...prev,
+        villages,
+        fromVillage: villages[0] || '',
+        toVillage: villages[villages.length - 1] || '',
+    }));
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!form.name.trim() || !form.fromVillage || !form.toVillage) {
-            setError('Road name, from village and to village are required.');
+        if (!form.name.trim() || form.villages.length < 2) {
+            setError('Road name, start village and end village are required.');
             return;
         }
-        if (form.fromVillage === form.toVillage) {
-            setError('From village and to village must be different.');
+        if (form.villages[0] === form.villages[form.villages.length - 1]) {
+            setError('Start village and end village must be different.');
             return;
         }
         setLoading(true);
@@ -108,16 +125,15 @@ export default function RoadRegistryForm({ initialData = {}, isEditing = false }
                     <label htmlFor="name" className={labelClass}>Road Name *</label>
                     <input id="name" value={form.name} onChange={set('name')} placeholder="e.g. Chada Ningala Road" className={inputClass} required />
                 </div>
-                <div className="sm:col-span-3">
-                    <label className={labelClass}>From Village *</label>
-                    <div className="mt-1">
-                        <VillageOptionPicker mode="single" value={form.fromVillage} onChange={(v) => setForm((p) => ({ ...p, fromVillage: v }))} />
-                    </div>
-                </div>
-                <div className="sm:col-span-3">
-                    <label className={labelClass}>To Village *</label>
-                    <div className="mt-1">
-                        <VillageOptionPicker mode="single" value={form.toVillage} onChange={(v) => setForm((p) => ({ ...p, toVillage: v }))} />
+                <div className="sm:col-span-6">
+                    <label className={labelClass}>Route Villages *</label>
+                    <p className="mt-1 text-xs text-slate-400">Add villages in route order — Start, Via, End.</p>
+                    <div className="mt-2">
+                        <WorkRouteEndpointsField
+                            value={form.villages}
+                            onChange={setVillages}
+                            fallbackTaluka={form.taluka}
+                        />
                     </div>
                 </div>
                 <div className="sm:col-span-2">

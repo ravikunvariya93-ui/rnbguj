@@ -31,6 +31,8 @@ export default async function EditRoadPage({ params }: { params: Promise<{ id: s
         name: road.name,
         fromVillage: road.fromVillage,
         toVillage: road.toVillage,
+        routeVillages: road.routeVillages,
+        viaVillages: road.viaVillages,
         district: road.district,
         taluka: road.taluka,
         subDivision: road.subDivision,

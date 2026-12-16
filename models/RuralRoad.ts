@@ -19,9 +19,13 @@ export interface IRuralRoad extends Document {
     constructedYear?: number;
     contractorName: string;
     approvedWork?: Types.ObjectId;
+    f1?: Types.ObjectId;
     survey?: RoadSurvey;
     surveyedBy?: string;
     surveyedAt?: Date;
+    importedKmlFileName?: string;
+    importedKmlAt?: Date;
+    mobileDraftId?: string;
     startVillage: string;
     endVillage: string;
     hasSurvey: boolean;
@@ -33,6 +37,24 @@ export interface IRuralRoad extends Document {
         amount?: number;
         remarks?: string;
     }>;
+    trackRoad?: {
+        surfaceType: string;
+        laneType: string;
+        roadCategory: string;
+        assets: Array<{
+            assetId: string;
+            assetType: string;
+            chainageKm?: number;
+            lengthM?: number;
+            widthM?: number;
+            vents?: number;
+            condition?: string;
+            yearBuilt?: number;
+            lat?: number;
+            lng?: number;
+            photos: Array<{ url: string; fileName?: string }>;
+        }>;
+    };
     createdAt: Date;
     updatedAt: Date;
 }
@@ -83,6 +105,32 @@ const MaintenanceSchema = new Schema({
     remarks: { type: String },
 }, { timestamps: true });
 
+const TrackRoadPhotoSchema = new Schema({
+    url: { type: String, required: true },
+    fileName: { type: String, default: '' },
+}, { _id: false });
+
+const TrackRoadAssetSchema = new Schema({
+    assetId: { type: String, required: true },
+    assetType: { type: String, required: true },
+    chainageKm: { type: Number },
+    lengthM: { type: Number },
+    widthM: { type: Number },
+    vents: { type: Number },
+    condition: { type: String },
+    yearBuilt: { type: Number },
+    lat: { type: Number },
+    lng: { type: Number },
+    photos: { type: [TrackRoadPhotoSchema], default: [] },
+}, { _id: false });
+
+const TrackRoadSchema = new Schema({
+    surfaceType: { type: String, default: '' },
+    laneType: { type: String, default: '' },
+    roadCategory: { type: String, default: '' },
+    assets: { type: [TrackRoadAssetSchema], default: [] },
+}, { _id: false });
+
 const RuralRoadSchema: Schema = new Schema({
     name: { type: String, required: true },
     fromVillage: { type: String, required: true },
@@ -100,14 +148,19 @@ const RuralRoadSchema: Schema = new Schema({
     constructedYear: { type: Number },
     contractorName: { type: String },
     approvedWork: { type: Schema.Types.ObjectId, ref: 'ApprovedWork', index: true },
+    f1: { type: Schema.Types.ObjectId, ref: 'F1', index: true },
     survey: { type: RoadSurveySchema, default: undefined },
     surveyedBy: { type: String },
     surveyedAt: { type: Date },
+    importedKmlFileName: { type: String },
+    importedKmlAt: { type: Date },
+    mobileDraftId: { type: String },
     startVillage: { type: String, default: '' },
     endVillage: { type: String, default: '' },
     hasSurvey: { type: Boolean, default: false, index: true },
     featureCount: { type: Number, default: 0 },
     maintenance: { type: [MaintenanceSchema], default: [] },
+    trackRoad: { type: TrackRoadSchema, default: undefined },
 }, {
     timestamps: true,
 });
@@ -116,6 +169,7 @@ RuralRoadSchema.index({ taluka: 1 });
 RuralRoadSchema.index({ subDivision: 1 });
 RuralRoadSchema.index({ fromVillage: 1 });
 RuralRoadSchema.index({ name: 1 });
+RuralRoadSchema.index({ mobileDraftId: 1 }, { unique: true, sparse: true });
 
 if (process.env.NODE_ENV !== 'production') {
     if (mongoose.models.RuralRoad) {

@@ -1,4 +1,4 @@
-import mongoose, { Schema, Document, Model } from 'mongoose';
+import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 
 export interface IApprovedWork extends Document {
     circle: string;
@@ -29,7 +29,7 @@ export interface IApprovedWork extends Document {
     length: number;
     chainage: string;
     estimateConsultant: string;
-    savedVillages: string[];
+    f1?: Types.ObjectId;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -63,8 +63,8 @@ const ApprovedWorkSchema: Schema = new Schema({
     length: { type: Number },
     chainage: { type: String },
     estimateConsultant: { type: String },
+    f1: { type: Schema.Types.ObjectId, ref: 'F1' },
     remarks: { type: String },
-    savedVillages: { type: [String], default: [] },
 }, {
     timestamps: true,
 });

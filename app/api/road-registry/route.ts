@@ -55,10 +55,25 @@ export const POST = withApi(async ({ session }, request: Request) => {
     const normalized = normalizeRuralRoad(await request.json().catch(() => null));
     if (!normalized) return badRequest('Road name, from village and to village are required.');
 
-    const road = await RuralRoad.create({
-        ...normalized,
-        startVillage: normalized.fromVillage,
-        endVillage: normalized.toVillage,
-    });
-    return created(road);
+    const draftId = normalized.mobileDraftId;
+    if (draftId) {
+        const existing = await RuralRoad.findOne({ mobileDraftId: draftId }).lean();
+        if (existing) return created(existing);
+    }
+
+    try {
+        const road = await RuralRoad.create({
+            ...normalized,
+            startVillage: normalized.fromVillage,
+            endVillage: normalized.toVillage,
+        });
+        return created(road);
+    } catch (error) {
+        const isDuplicate = typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
+        if (draftId && isDuplicate) {
+            const existing = await RuralRoad.findOne({ mobileDraftId: draftId }).lean();
+            if (existing) return created(existing);
+        }
+        throw error;
+    }
 });

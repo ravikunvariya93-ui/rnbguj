@@ -9,9 +9,10 @@ import LOA from '@/models/LOA';
 import WorkOrder from '@/models/WorkOrder';
 import Bill from '@/models/Bill';
 import RuralRoad from '@/models/RuralRoad';
+import F1 from '@/models/F1';
+import { getF1SelectOptions } from '@/lib/f1Options';
 import { auth } from '@/auth';
-import { hasServerRole } from '@/lib/serverRoles';
-import { ROAD_SURVEY_WRITE_ROLES } from '@/lib/roles';
+import { canWriteRoadRegistry } from '@/lib/roadRegistryAccess';
 import { notFound } from 'next/navigation';
 import ApprovedWorkDetailClient from './ApprovedWorkDetailClient';
 
@@ -78,10 +79,10 @@ export default async function ApprovedWorkDetailPage({ params }: { params: Promi
     const work = await ApprovedWork.findById(id).lean() as unknown as WorkLeanDoc | null;
     if (!work) notFound();
 
-    const session = await auth();
-    const canWriteRoadSurvey = await hasServerRole(session, ROAD_SURVEY_WRITE_ROLES);
-
-    const linkedRoadDoc = await RuralRoad.findOne({ approvedWork: work._id })
+    const linkedRoadQuery = work.f1
+        ? { $or: [{ f1: work.f1 }, { approvedWork: work._id }] }
+        : { approvedWork: work._id };
+    const linkedRoadDoc = await RuralRoad.findOne(linkedRoadQuery)
         .select('name fromVillage toVillage hasSurvey featureCount taluka')
         .lean()
         .catch(() => null);
@@ -93,6 +94,29 @@ export default async function ApprovedWorkDetailPage({ params }: { params: Promi
         hasSurvey: Boolean(linkedRoadDoc.hasSurvey),
         featureCount: linkedRoadDoc.featureCount || 0,
     } : null;
+
+    const [linkedF1Doc, f1Options] = await Promise.all([
+        work.f1
+            ? F1.findById(work.f1)
+                .select('roadName roadNumber taluka districtName roadCategory lengthKm savedVillages')
+                .lean()
+                .catch(() => null)
+            : Promise.resolve(null),
+        getF1SelectOptions(),
+    ]);
+    const linkedF1 = linkedF1Doc ? {
+        _id: linkedF1Doc._id.toString(),
+        roadName: linkedF1Doc.roadName || '',
+        roadNumber: linkedF1Doc.roadNumber || '',
+        taluka: linkedF1Doc.taluka || '',
+        districtName: linkedF1Doc.districtName || '',
+        roadCategory: linkedF1Doc.roadCategory || '',
+        lengthKm: Number(linkedF1Doc.lengthKm) || 0,
+        savedVillages: Array.isArray(linkedF1Doc.savedVillages) ? linkedF1Doc.savedVillages.map(String) : [],
+    } : null;
+
+    const session = await auth();
+    const canWriteRegistry = await canWriteRoadRegistry(session);
 
     const normalize = (s: string | null | undefined) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const workNameNorm = normalize(work.workName);
@@ -164,8 +188,10 @@ export default async function ApprovedWorkDetailPage({ params }: { params: Promi
             workOrder={(workOrder ? serialize(workOrder) : null) as unknown as DetailProps['workOrder']}
             bills={serialize(bills) as unknown as DetailProps['bills']}
             maxAgreementNos={maxAgreementNos}
-            canWriteRoadSurvey={canWriteRoadSurvey}
             linkedRoad={linkedRoad}
+            linkedF1={linkedF1}
+            f1Options={f1Options}
+            canWriteRegistry={canWriteRegistry}
         />
     );
 }

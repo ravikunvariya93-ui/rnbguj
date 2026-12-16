@@ -95,6 +95,9 @@ const ALLOWED_SORT_FIELDS = new Set([
     'createdAt', 'updatedAt', 'billDate', 'grossAmount', 'netPaidAmount',
     'name', 'workName', 'packageName', 'username', 'role',
     'lengthKm', 'constructedYear', 'featureCount',
+    'division', 'districtName', 'taluka', 'areaType', 'planNo',
+    'roadName', 'roadCategory', 'roadNumber', 'schemeType',
+    'surfaceType', 'carriageWayType', 'chainageFrom', 'chainageTo',
 ]);
 
 export function parseSort(

@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { Save, Loader2, CheckCircle2, XCircle, X } from 'lucide-react';
 import Link from 'next/link';
 import { formatDateForInput } from '@/lib/dateUtils';
+import type { F1SelectOption } from '@/lib/f1Data';
 
 // Sub-components for token efficiency
 import BasicInfoSection from './forms/approved-work/BasicInfoSection';
@@ -53,6 +54,7 @@ interface FormData {
     length: string;
     chainage: string;
     estimateConsultant: string;
+    f1: string;
     [key: string]: string; // allow dynamic keys from initialData
 }
 
@@ -60,9 +62,10 @@ interface ApprovedWorkFormProps {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     initialData?: Record<string, any>;
     isEditing?: boolean;
+    f1Options?: F1SelectOption[];
 }
 
-export default function ApprovedWorkForm({ initialData = {}, isEditing = false }: ApprovedWorkFormProps) {
+export default function ApprovedWorkForm({ initialData = {}, isEditing = false, f1Options = [] }: ApprovedWorkFormProps) {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState<ToastState>({
@@ -83,10 +86,6 @@ export default function ApprovedWorkForm({ initialData = {}, isEditing = false }
             }, 5000);
         }
     }, []);
-
-    const [savedVillages, setSavedVillages] = useState<string[]>(
-        Array.isArray(initialData?.savedVillages) ? initialData.savedVillages : []
-    );
 
     const [formData, setFormData] = useState<FormData>({
         circle: 'Panchayat R&B Circle, Rajkot',
@@ -117,6 +116,7 @@ export default function ApprovedWorkForm({ initialData = {}, isEditing = false }
         length: '',
         chainage: '',
         estimateConsultant: '',
+        f1: '',
         remarks: '',
         ...initialData
     });
@@ -145,7 +145,7 @@ export default function ApprovedWorkForm({ initialData = {}, isEditing = false }
 
         try {
             // Parse DD/MM/YYYY to ISO Date if present
-            const submissionData = { ...formData, savedVillages };
+            const submissionData = { ...formData };
 
             if (submissionData.jobNumberApprovalDate) {
                 const cleanDate = String(submissionData.jobNumberApprovalDate).trim();
@@ -253,8 +253,9 @@ export default function ApprovedWorkForm({ initialData = {}, isEditing = false }
             <BasicInfoSection
                 formData={formData}
                 handleChange={handleChange}
-                savedVillages={savedVillages}
-                onVillagesChange={setSavedVillages}
+                f1Options={f1Options}
+                f1Value={formData.f1 || ''}
+                onF1Change={(id) => setFormData((previous) => ({ ...previous, f1: id }))}
             />
 
             <BudgetSection formData={formData} handleChange={handleChange} />

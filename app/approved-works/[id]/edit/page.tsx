@@ -3,11 +3,12 @@ import { ArrowLeft } from 'lucide-react';
 import ApprovedWorkForm from '@/components/ApprovedWorkForm';
 import dbConnect from '@/lib/db';
 import ApprovedWork from '@/models/ApprovedWork';
+import { getF1SelectOptions } from '@/lib/f1Options';
 import { notFound } from 'next/navigation';
 
 export default async function EditApprovedWorkPage({ params }: { params: Promise<{ id: string }> }) {
     await dbConnect();
-    const { id } = await params;
+    const [f1Options, { id }] = await Promise.all([getF1SelectOptions(), params]);
 
     let work;
     try {
@@ -31,7 +32,7 @@ export default async function EditApprovedWorkPage({ params }: { params: Promise
                 </div>
             </div>
 
-            <ApprovedWorkForm initialData={work} isEditing={true} />
+            <ApprovedWorkForm initialData={work} isEditing={true} f1Options={f1Options} />
         </div>
     );
 }

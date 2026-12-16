@@ -5,6 +5,7 @@ import dbConnect from '@/lib/db';
 import RuralRoad from '@/models/RuralRoad';
 import { auth } from '@/auth';
 import { canAccessModuleServer } from '@/lib/accessServer';
+import { canWriteRoadRegistry } from '@/lib/roadRegistryAccess';
 import { getRoadFilterOptions } from '@/lib/referenceData';
 import { parsePagination, parseSort } from '@/lib/queryHelpers';
 import { withCurrentValue } from '@/lib/filterParams';
@@ -32,6 +33,7 @@ export default async function RoadRegistryListPage({ searchParams }: Props) {
         );
     }
 
+    const canWrite = await canWriteRoadRegistry(session);
     await dbConnect();
     const params = await searchParams;
     const typedParams = params as Record<string, string | undefined>;
@@ -134,6 +136,11 @@ export default async function RoadRegistryListPage({ searchParams }: Props) {
             subtitle={subtitle}
             addHref="/road-registry/new"
             addLabel="Add New Road"
+            extraActions={canWrite ? (
+                <Link href="/road-registry/mobile-survey" className="inline-flex min-h-11 items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-700 hover:bg-emerald-100">
+                    Mobile survey
+                </Link>
+            ) : undefined}
             searchPlaceholder="Search road or village..."
             filterActive={filterActive}
             clearFiltersHref="/road-registry"

@@ -23,7 +23,7 @@ interface AaeRoadMapProps {
     mode: 'active' | 'view';
     initialSurvey?: RoadSurvey;
     surfaceCondition?: string;
-    onSaved: (survey: RoadSurvey) => void;
+    onSaved: (survey: RoadSurvey, surfaceCondition: string) => void;
 }
 
 function distanceMeters(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
@@ -75,6 +75,10 @@ export default function AaeRoadMap({
     const [tracking, setTracking] = useState(false);
     const [gpsStatus, setGpsStatus] = useState(mode === 'active' ? 'Starting GPS…' : 'Viewing saved survey');
     const [saving, setSaving] = useState(false);
+    const surveyRef = useRef(survey);
+    surveyRef.current = survey;
+    const trackCapNotifiedRef = useRef(false);
+    const endpointVersionRef = useRef(0);
 
     useEffect(() => {
         if (!mapRef.current || mapObj.current) return;
@@ -97,6 +101,10 @@ export default function AaeRoadMap({
 
     const resolveEndpoint = useCallback(async (village: string): Promise<Partial<RoadSurveyEndpoint>> => {
         if (!village) return {};
+        const notFound = () => {
+            setGpsStatus(`Could not locate ${village}. Set it on the map manually.`);
+            return {};
+        };
         try {
             const res = await fetch(`/api/geocode?village=${encodeURIComponent(village)}&context=${encodeURIComponent(context)}`);
             const data = await res.json();
@@ -110,16 +118,22 @@ export default function AaeRoadMap({
                 }
             }
         } catch {
-            return {};
+            return notFound();
         }
-        return {};
+        return notFound();
     }, [context]);
 
     useEffect(() => {
         if (mode !== 'active') return;
         let active = true;
+        const version = endpointVersionRef.current;
+        setSurvey((prev) => ({
+            ...prev,
+            start: { village: prev.start.village },
+            end: { village: prev.end.village },
+        }));
         Promise.all([resolveEndpoint(startVillage), resolveEndpoint(endVillage)]).then(([start, end]) => {
-            if (!active) return;
+            if (!active || endpointVersionRef.current !== version) return;
             setSurvey((prev) => ({
                 ...prev,
                 start: { ...prev.start, ...start },
@@ -149,20 +163,27 @@ export default function AaeRoadMap({
         if (watchRef.current !== null) return;
         setTracking(true);
         setGpsStatus('Waiting for GPS…');
-        watchRef.current = navigator.geolocation.watchPosition(
-            (position) => {
-                const { latitude: lat, longitude: lng, accuracy } = position.coords;
-                if (accuracy > 100) {
-                    setGpsStatus(`GPS accuracy ${Math.round(accuracy)} m — waiting for a better fix`);
-                    return;
-                }
-                const at = position.timestamp || Date.now();
-                const last = lastPointRef.current;
-                if (last && (at - last.at < 1000 || distanceMeters(last, { lat, lng }) < 3)) return;
-                lastPointRef.current = { lat, lng, at };
-                setSurvey((prev) => {
-                    if (prev.path.length >= ROAD_SURVEY_MAX_PATH_POINTS) return prev;
-                    return {
+        trackCapNotifiedRef.current = false;
+        try {
+            watchRef.current = navigator.geolocation.watchPosition(
+                (position) => {
+                    const { latitude: lat, longitude: lng, accuracy } = position.coords;
+                    if (accuracy > 100) {
+                        setGpsStatus(`GPS accuracy ${Math.round(accuracy)} m — waiting for a better fix`);
+                        return;
+                    }
+                    const at = position.timestamp || Date.now();
+                    const last = lastPointRef.current;
+                    if (last && (at - last.at < 1000 || distanceMeters(last, { lat, lng }) < 3)) return;
+                    lastPointRef.current = { lat, lng, at };
+                    if (surveyRef.current.path.length >= ROAD_SURVEY_MAX_PATH_POINTS) {
+                        if (!trackCapNotifiedRef.current) {
+                            setGpsStatus('GPS track limit reached (5000 points). Save the survey.');
+                            trackCapNotifiedRef.current = true;
+                        }
+                        return;
+                    }
+                    setSurvey((prev) => ({
                         ...prev,
                         path: [...prev.path, {
                             lat,
@@ -170,24 +191,27 @@ export default function AaeRoadMap({
                             accuracy: Math.round(accuracy),
                             at: new Date(at).toISOString(),
                         }],
-                    };
-                });
-                if (!centeredRef.current && mapObj.current) {
-                    mapObj.current.setView([lat, lng], 16);
-                    centeredRef.current = true;
-                }
-                setGpsStatus('Recording road alignment');
-            },
-            (error) => {
-                setGpsStatus(error.code === error.PERMISSION_DENIED
-                    ? 'GPS permission denied. You can still place points on the map.'
-                    : 'GPS unavailable. You can still place points on the map.');
-                if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
-                watchRef.current = null;
-                setTracking(false);
-            },
-            { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }
-        );
+                    }));
+                    if (!centeredRef.current && mapObj.current) {
+                        mapObj.current.setView([lat, lng], 16);
+                        centeredRef.current = true;
+                    }
+                    setGpsStatus('Recording road alignment');
+                },
+                (error) => {
+                    setGpsStatus(error.code === error.PERMISSION_DENIED
+                        ? 'GPS permission denied. You can still place points on the map.'
+                        : 'GPS unavailable. You can still place points on the map.');
+                    if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
+                    watchRef.current = null;
+                    setTracking(false);
+                },
+                { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }
+            );
+        } catch {
+            setTracking(false);
+            setGpsStatus('GPS could not start. You can still place points on the map.');
+        }
     }, []);
 
     useEffect(() => {
@@ -196,7 +220,6 @@ export default function AaeRoadMap({
         return () => {
             if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
             watchRef.current = null;
-            setTracking(false);
         };
     }, [mode, startTracking]);
 
@@ -241,6 +264,18 @@ export default function AaeRoadMap({
         });
     }, [survey.features]);
 
+    useEffect(() => {
+        const map = mapObj.current;
+        if (!map || mode !== 'view') return;
+        const coords: L.LatLngTuple[] = [];
+        ([survey.start, survey.end] as const).forEach((endpoint) => {
+            if (typeof endpoint.lat === 'number' && typeof endpoint.lng === 'number') coords.push([endpoint.lat, endpoint.lng]);
+        });
+        survey.path.forEach((point) => coords.push([point.lat, point.lng]));
+        survey.features.forEach((feature) => coords.push([feature.lat, feature.lng]));
+        if (coords.length > 0) map.fitBounds(L.latLngBounds(coords), { padding: [40, 40], maxZoom: 17 });
+    }, [mode, survey]);
+
     const uploadFeaturePhoto = useCallback(async (): Promise<string | undefined> => {
         if (!featurePhotoFile) return undefined;
         const formData = new FormData();
@@ -252,20 +287,25 @@ export default function AaeRoadMap({
         return typeof data.fileUrl === 'string' ? data.fileUrl : undefined;
     }, [featurePhotoFile]);
 
-    const appendFeature = useCallback((lat: number, lng: number, photoUrl?: string) => {
+    const appendFeature = useCallback((lat: number, lng: number): string | null => {
         const label = featureType === 'Custom' ? customLabel.trim() : featureType;
         if (!label) {
             setGpsStatus('Enter a custom label or choose a preset before placing a point.');
-            return;
+            return null;
+        }
+        if (surveyRef.current.features.length >= ROAD_SURVEY_MAX_FEATURES) {
+            setGpsStatus('Asset limit reached (500). Save the survey.');
+            return null;
         }
         const condition = (ROAD_SURVEY_CONDITIONS as readonly string[]).includes(featureCondition)
             ? (featureCondition as RoadSurveyFeature['condition'])
             : undefined;
+        const id = makeId();
         setSurvey((prev) => {
             if (prev.features.length >= ROAD_SURVEY_MAX_FEATURES) return prev;
             const chainageM = prev.path.length > 0 ? computeChainageM(prev.path, { lat, lng }) : undefined;
             const feature: RoadSurveyFeature = {
-                id: makeId(),
+                id,
                 type: featureType,
                 label,
                 lat,
@@ -273,47 +313,55 @@ export default function AaeRoadMap({
                 at: new Date().toISOString(),
                 ...(condition ? { condition } : {}),
                 ...(typeof chainageM === 'number' ? { chainageM } : {}),
-                ...(photoUrl ? { photoUrl } : {}),
             };
             return { ...prev, features: [...prev.features, feature] };
         });
-        setFeaturePhotoFile(null);
+        return id;
     }, [featureType, customLabel, featureCondition]);
+
+    const placeFeature = useCallback(async (lat: number, lng: number) => {
+        const id = appendFeature(lat, lng);
+        if (!id) return;
+        const hasPhoto = !!featurePhotoFile;
+        setFeaturePhotoFile(null);
+        if (!hasPhoto) return;
+        try {
+            const photoUrl = await uploadFeaturePhoto();
+            if (!photoUrl) return;
+            setSurvey((prev) => ({
+                ...prev,
+                features: prev.features.map((feature) => feature.id === id ? { ...feature, photoUrl } : feature),
+            }));
+        } catch (error) {
+            setGpsStatus(`Asset saved, but photo upload failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+        }
+    }, [appendFeature, featurePhotoFile, uploadFeaturePhoto]);
 
     useEffect(() => {
         const map = mapObj.current;
         if (!map) return;
-        const onClick = async (event: L.LeafletMouseEvent) => {
+        const onClick = (event: L.LeafletMouseEvent) => {
             const { lat, lng } = event.latlng;
             if (placing) {
+                endpointVersionRef.current += 1;
                 setSurvey((prev) => ({ ...prev, [placing]: { ...prev[placing], lat, lng } }));
                 setPlacing(null);
                 return;
             }
             if (mode !== 'active') return;
-            try {
-                const photoUrl = await uploadFeaturePhoto();
-                appendFeature(lat, lng, photoUrl);
-            } catch (error) {
-                setGpsStatus(error instanceof Error ? error.message : 'Photo upload failed');
-            }
+            void placeFeature(lat, lng);
         };
         map.on('click', onClick);
         return () => { map.off('click', onClick); };
-    }, [placing, featureType, customLabel, featureCondition, mode, uploadFeaturePhoto, appendFeature]);
+    }, [placing, mode, placeFeature]);
 
-    const addFeatureAtLastPosition = async () => {
+    const addFeatureAtLastPosition = () => {
         const last = lastPointRef.current;
         if (!last) {
             setGpsStatus('No GPS position recorded yet.');
             return;
         }
-        try {
-            const photoUrl = await uploadFeaturePhoto();
-            appendFeature(last.lat, last.lng, photoUrl);
-        } catch (error) {
-            setGpsStatus(error instanceof Error ? error.message : 'Photo upload failed');
-        }
+        void placeFeature(last.lat, last.lng);
     };
 
     const saveSurvey = async () => {
@@ -334,7 +382,7 @@ export default function AaeRoadMap({
             if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
             watchRef.current = null;
             setTracking(false);
-            onSaved(data.data.roadSurvey || payload);
+            onSaved(data.data.roadSurvey || payload, surfaceCondition);
         } catch (error) {
             setGpsStatus(error instanceof Error ? error.message : 'Failed to save road survey');
         } finally {

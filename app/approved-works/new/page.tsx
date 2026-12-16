@@ -1,10 +1,11 @@
-'use client';
-
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import ApprovedWorkForm from '@/components/ApprovedWorkForm';
+import { getF1SelectOptions } from '@/lib/f1Options';
 
-export default function NewApprovedWorkPage() {
+export default async function NewApprovedWorkPage() {
+    const f1Options = await getF1SelectOptions();
+
     return (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
             <div className="md:flex md:items-center md:justify-between mb-6">
@@ -18,7 +19,7 @@ export default function NewApprovedWorkPage() {
                 </div>
             </div>
 
-            <ApprovedWorkForm />
+            <ApprovedWorkForm f1Options={f1Options} />
         </div>
     );
 }

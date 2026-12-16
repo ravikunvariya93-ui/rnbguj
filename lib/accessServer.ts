@@ -69,6 +69,16 @@ export async function ensureAccessSeeded(): Promise<void> {
     { $addToSet: { modules: 'knowledge' } }
   ).catch(() => null);
 
+  await Role.updateMany(
+    {
+      $and: [
+        { modules: 'approved-works' },
+        { modules: { $ne: 'f1' } },
+      ],
+    },
+    { $addToSet: { modules: 'f1' } }
+  ).catch(() => null);
+
   // Additive grant: Road Registry is field/office work — only ADMIN, AAE,
   // DEE and TENDERCLERK roles get it. Key-filtered on purpose: an unfiltered
   // grant would also hand it to AUDITOR/SDC/custom roles.

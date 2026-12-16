@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { Download, FileArchive, MapPinned } from 'lucide-react';
 import VillageOptionPicker from '@/components/VillageOptionPicker';
@@ -23,6 +24,7 @@ interface AaeRoadMappingSectionProps {
     surfaceCondition?: string;
     canWrite: boolean;
     viaWaypoints?: ViaWaypoint[];
+    children?: ReactNode;
 }
 
 export default function AaeRoadMappingSection({
@@ -35,8 +37,11 @@ export default function AaeRoadMappingSection({
     surfaceCondition,
     canWrite,
     viaWaypoints,
+    children,
 }: AaeRoadMappingSectionProps) {
+    const router = useRouter();
     const [survey, setSurvey] = useState<RoadSurvey | undefined>(initialSurvey);
+    const [currentSurfaceCondition, setCurrentSurfaceCondition] = useState(surfaceCondition || '');
     const [startVillage, setStartVillage] = useState(initialStart || '');
     const [endVillage, setEndVillage] = useState(initialEnd || '');
     const [mapState, setMapState] = useState<{ mode: 'active' | 'view'; key: number } | null>(null);
@@ -45,6 +50,10 @@ export default function AaeRoadMappingSection({
     useEffect(() => {
         setSurvey(initialSurvey);
     }, [initialSurvey]);
+
+    useEffect(() => {
+        setCurrentSurfaceCondition(surfaceCondition || '');
+    }, [surfaceCondition]);
 
     useEffect(() => {
         setStartVillage(initialStart || '');
@@ -56,10 +65,12 @@ export default function AaeRoadMappingSection({
         setMapState({ mode, key: Date.now() });
     };
 
-    const handleSaved = (saved: RoadSurvey) => {
+    const handleSaved = (saved: RoadSurvey, savedSurfaceCondition: string) => {
         setSurvey(saved);
+        setCurrentSurfaceCondition(savedSurfaceCondition);
         setMapState({ mode: 'view', key: Date.now() });
         setNotice('Road survey saved.');
+        router.refresh();
     };
 
     const fileBaseName = () => `${roadName || 'road'}-${startVillage || survey?.start.village || ''}-${endVillage || survey?.end.village || ''}`
@@ -126,7 +137,10 @@ export default function AaeRoadMappingSection({
                         <button
                             type="button"
                             disabled={!startVillage || !endVillage || startVillage === endVillage}
-                            onClick={() => openMap('active')}
+                            onClick={() => {
+                                if (survey && !window.confirm('Starting a new survey will replace the saved survey for this road. Continue?')) return;
+                                openMap('active');
+                            }}
                             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             <MapPinned className="h-3.5 w-3.5" /> {survey ? 'Start new survey' : 'Start road mapping'}
@@ -143,6 +157,8 @@ export default function AaeRoadMappingSection({
                     )}
                 </div>
 
+                {children && <div className="border-t border-slate-200 pt-5">{children}</div>}
+
                 {notice && <p className="text-xs font-semibold text-emerald-700">{notice}</p>}
 
                 {mapState && (
@@ -155,7 +171,7 @@ export default function AaeRoadMappingSection({
                         endVillage={survey && mapState.mode === 'view' ? survey.end.village : endVillage}
                         mode={mapState.mode}
                         initialSurvey={mapState.mode === 'view' ? survey : undefined}
-                        surfaceCondition={surfaceCondition}
+                        surfaceCondition={currentSurfaceCondition}
                         onSaved={handleSaved}
                     />
                 )}

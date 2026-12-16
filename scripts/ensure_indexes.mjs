@@ -72,6 +72,9 @@ const INDEXES = {
   ],
   dtps: [{ keys: { createdAt: -1 } }],
   approvals: [{ keys: { createdAt: -1 } }],
+  ruralroads: [
+    { keys: { mobileDraftId: 1 }, options: { unique: true, sparse: true } },
+  ],
 };
 
 async function run() {

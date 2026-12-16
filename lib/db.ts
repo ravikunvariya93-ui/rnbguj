@@ -8,6 +8,7 @@ import '@/models/BOQ';
 import '@/models/Bank';
 import '@/models/Bill';
 import '@/models/DTP';
+import '@/models/F1';
 import '@/models/LOA';
 import '@/models/Package';
 import '@/models/ProgressEntry';

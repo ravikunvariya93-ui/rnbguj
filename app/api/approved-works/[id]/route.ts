@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
+import { isValidObjectId } from 'mongoose';
 import dbConnect from '@/lib/db';
 import ApprovedWork from '@/models/ApprovedWork';
-import { sanitizeVillageNames } from '@/lib/villageOptions';
-import { ensureRegistryRoadForWork } from '@/lib/roadRegistryLink';
 
 export async function GET(
     request: Request,
@@ -33,7 +32,9 @@ export async function PUT(
         const body = await request.json();
         delete body?.workNameGujarati;
         delete body?.roadSurvey;
-        body.savedVillages = sanitizeVillageNames(body?.savedVillages);
+        delete body?.savedVillages;
+        if (body?.f1 === '') body.f1 = null;
+        else if (body?.f1 !== undefined && !isValidObjectId(body.f1)) delete body.f1;
 
         const work = await ApprovedWork.findByIdAndUpdate(id, body, {
             new: true,
@@ -43,8 +44,6 @@ export async function PUT(
         if (!work) {
             return NextResponse.json({ success: false, error: 'Work not found' }, { status: 404 });
         }
-
-        await ensureRegistryRoadForWork(work.toObject());
 
         return NextResponse.json({ success: true, data: work });
     } catch (error: unknown) {

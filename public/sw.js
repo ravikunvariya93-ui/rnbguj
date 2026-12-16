@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rnbguj-static-v4';
+const CACHE_NAME = 'rnbguj-static-v5';
 const CACHE_PREFIX = 'rnbguj-static-';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE_URLS = [
