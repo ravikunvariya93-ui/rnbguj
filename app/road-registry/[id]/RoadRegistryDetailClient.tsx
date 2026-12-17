@@ -10,7 +10,9 @@ import WorkRouteEndpointsField from '@/components/WorkRouteEndpointsField';
 import AaeRoadMappingSection from '@/components/AaeRoadMappingSection';
 import KmlImportPanel from '@/components/KmlImportPanel';
 import TrackRoadForm from '@/components/TrackRoadForm';
-import { MAINTENANCE_TYPES, ROAD_CATEGORIES, ROAD_SURFACE_TYPES } from '@/lib/roadRegistry';
+import { MAINTENANCE_TYPES, ROAD_CATEGORIES, ROAD_SCHEMES, ROAD_SURFACE_TYPES, SUB_DIVISIONS, TALUKAS } from '@/lib/roadRegistry';
+import type { RoadAgreement } from '@/lib/roadAgreement';
+import { canonicalAssets, type RoadAssetSource } from '@/lib/roadAssets';
 import type { RoadSurvey } from '@/lib/roadSurvey';
 import type { ViaWaypoint } from '@/lib/kml';
 
@@ -40,6 +42,11 @@ interface RoadDoc {
     surfaceCondition?: string;
     constructedYear?: number;
     contractorName?: string;
+    scheme?: string;
+    lastTreatmentYear?: number;
+    surveyorName?: string;
+    surveyorDesignation?: string;
+    remarks?: string;
     approvedWork?: string;
     f1?: string;
     survey?: RoadSurvey;
@@ -67,17 +74,15 @@ interface RoadRegistryDetailClientProps {
     relatedRecords: LinkedRecordRef[];
     canWrite: boolean;
     viaWaypoints?: ViaWaypoint[];
+    agreement: RoadAgreement | null;
 }
-
-const SUB_DIVISIONS = ['Bhavnagar', 'Mahuva', 'Palitana', 'Talaja', 'Shihor', 'Vallabhipur'];
-const TALUKAS = ['Bhavnagar', 'Shihor', 'Umrala', 'Gariyadhar', 'Palitana', 'Mahuva', 'Talaja', 'Ghogha', 'Jesar', 'Vallabhipur'];
 
 function deriveRouteVillages(r: { routeVillages?: string[]; fromVillage?: string; toVillage?: string; viaVillages?: string[] }): string[] {
     if (Array.isArray(r.routeVillages) && r.routeVillages.length > 0) return r.routeVillages;
     return [r.fromVillage, ...(r.viaVillages || []), r.toVillage].filter((v): v is string => !!v);
 }
 
-export default function RoadRegistryDetailClient({ roadId, road: initialRoad, linkedRecord, relatedRecords, canWrite, viaWaypoints }: RoadRegistryDetailClientProps) {
+export default function RoadRegistryDetailClient({ roadId, road: initialRoad, linkedRecord, relatedRecords, canWrite, viaWaypoints, agreement }: RoadRegistryDetailClientProps) {
     const router = useRouter();
     const road = initialRoad;
     const [editing, setEditing] = useState(false);
@@ -127,6 +132,11 @@ export default function RoadRegistryDetailClient({ roadId, road: initialRoad, li
                 surfaceCondition: form.surfaceCondition || '',
                 constructedYear: numericOrUndefined(form.constructedYear),
                 contractorName: form.contractorName || '',
+                scheme: form.scheme || '',
+                lastTreatmentYear: numericOrUndefined(form.lastTreatmentYear),
+                surveyorName: form.surveyorName || '',
+                surveyorDesignation: form.surveyorDesignation || '',
+                remarks: form.remarks || '',
                 approvedWork: form.approvedWork || undefined,
                 f1: form.f1 || undefined,
             };
@@ -201,6 +211,9 @@ export default function RoadRegistryDetailClient({ roadId, road: initialRoad, li
 
     const inputClass = 'excel-cell-input';
     const selectClass = 'excel-cell-select bg-white';
+    const formatAgreementDate = (value: string) => value
+        ? new Date(value).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })
+        : '-';
 
     return (
         <div className="space-y-6">
@@ -335,6 +348,27 @@ export default function RoadRegistryDetailClient({ roadId, road: initialRoad, li
                                             <td className="excel-label">Contractor</td>
                                             <td className="excel-value" colSpan={3}><input value={form.contractorName || ''} onChange={(e) => set('contractorName', e.target.value)} className={inputClass} /></td>
                                         </tr>
+                                        <tr>
+                                            <td className="excel-label">Scheme</td>
+                                            <td className="excel-value">
+                                                <select value={form.scheme || ''} onChange={(e) => set('scheme', e.target.value)} className={selectClass}>
+                                                    <option value="">-- Select --</option>
+                                                    {ROAD_SCHEMES.map((s) => <option key={s} value={s}>{s}</option>)}
+                                                </select>
+                                            </td>
+                                            <td className="excel-label">Last Treatment Year</td>
+                                            <td className="excel-value"><input type="number" min={1900} max={2100} value={form.lastTreatmentYear ?? ''} onChange={(e) => set('lastTreatmentYear', e.target.value)} className={inputClass} /></td>
+                                        </tr>
+                                        <tr>
+                                            <td className="excel-label">Surveyor Name</td>
+                                            <td className="excel-value"><input value={form.surveyorName || ''} onChange={(e) => set('surveyorName', e.target.value)} className={inputClass} /></td>
+                                            <td className="excel-label">Designation</td>
+                                            <td className="excel-value"><input value={form.surveyorDesignation || ''} onChange={(e) => set('surveyorDesignation', e.target.value)} className={inputClass} /></td>
+                                        </tr>
+                                        <tr>
+                                            <td className="excel-label">Remarks</td>
+                                            <td className="excel-value" colSpan={3}><textarea rows={2} value={form.remarks || ''} onChange={(e) => set('remarks', e.target.value)} className={inputClass} /></td>
+                                        </tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -379,9 +413,20 @@ export default function RoadRegistryDetailClient({ roadId, road: initialRoad, li
                                         <td className="excel-value">{road.contractorName || '-'}</td>
                                     </tr>
                                     <tr>
+                                        <td className="excel-label">Scheme</td>
+                                        <td className="excel-value">{road.scheme || '-'}</td>
+                                        <td className="excel-label">Last Treatment Year</td>
+                                        <td className="excel-value">{road.lastTreatmentYear || '-'}</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="excel-label">Remarks</td>
+                                        <td className="excel-value" colSpan={3}>{road.remarks || '-'}</td>
+                                    </tr>
+                                    <tr>
                                         <td className="excel-label">Surveyed By</td>
                                         <td className="excel-value" colSpan={3}>
-                                            {road.surveyedBy || road.survey?.authorName || '-'}
+                                            {road.surveyorName || road.surveyedBy || road.survey?.authorName || '-'}
+                                            {road.surveyorDesignation || road.survey?.authorDesignation ? ` (${road.surveyorDesignation || road.survey?.authorDesignation})` : ''}
                                             {road.surveyedAt ? ` · ${new Date(road.surveyedAt).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}` : ''}
                                         </td>
                                     </tr>
@@ -430,6 +475,39 @@ export default function RoadRegistryDetailClient({ roadId, road: initialRoad, li
                 </div>
             )}
 
+            <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+                <div className="px-6 py-4 bg-gradient-to-r from-slate-50 to-white border-b border-slate-100 flex items-center gap-3">
+                    <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg"><CalendarClock className="w-5 h-5" /></div>
+                    <div>
+                        <h3 className="font-bold text-slate-800">Agreement &amp; Construction</h3>
+                        <p className="text-xs text-slate-400 font-medium">Linked work order and construction details</p>
+                    </div>
+                </div>
+                <div className="p-6">
+                    {agreement ? (
+                        <div className="space-y-3 text-sm">
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                <p><span className="text-slate-400 font-medium">Agreement No.: </span><span className="font-semibold text-slate-700">{agreement.agreementNo || '-'}</span></p>
+                                <p><span className="text-slate-400 font-medium">Agreement Year: </span><span className="font-semibold text-slate-700">{agreement.agreementYear || '-'}</span></p>
+                                <p><span className="text-slate-400 font-medium">Agreement Date: </span><span className="font-semibold text-slate-700">{formatAgreementDate(agreement.agreementDate)}</span></p>
+                                <p><span className="text-slate-400 font-medium">Work Order Date: </span><span className="font-semibold text-slate-700">{formatAgreementDate(agreement.workOrderDate)}</span></p>
+                                <p><span className="text-slate-400 font-medium">Construction Start: </span><span className="font-semibold text-slate-700">{formatAgreementDate(agreement.timeLimitStartsFrom)}</span></p>
+                                <p><span className="text-slate-400 font-medium">Construction End: </span><span className="font-semibold text-slate-700">{formatAgreementDate(agreement.stipulatedCompletionDate)}</span></p>
+                                <p><span className="text-slate-400 font-medium">Contractor: </span><span className="font-semibold text-slate-700">{agreement.contractorName || '-'}</span></p>
+                                <p><span className="text-slate-400 font-medium">Scheme: </span><span className="font-semibold text-slate-700">{agreement.schemeName || '-'}</span></p>
+                            </div>
+                            <div className="flex flex-wrap gap-3 text-xs font-bold text-emerald-700">
+                                {agreement.approvedWorkId && <Link href={`/approved-works/${agreement.approvedWorkId}`} className="hover:underline">Approved work</Link>}
+                                {agreement.packageId && <Link href={`/packages/${agreement.packageId}/print-agreement`} className="hover:underline">Print agreement</Link>}
+                                <Link href="/agreements" className="hover:underline">Agreement register</Link>
+                            </div>
+                        </div>
+                    ) : (
+                        <p className="text-sm text-slate-400">No linked agreement or work order found for this road.</p>
+                    )}
+                </div>
+            </div>
+
             <AaeRoadMappingSection
                 roadId={roadId}
                 roadName={road.name}
@@ -437,6 +515,7 @@ export default function RoadRegistryDetailClient({ roadId, road: initialRoad, li
                 startVillage={road.fromVillage}
                 endVillage={road.toVillage}
                 initialSurvey={road.survey}
+                assets={canonicalAssets(road as unknown as RoadAssetSource)}
                 surfaceCondition={road.surfaceCondition}
                 canWrite={canWrite}
                 viaWaypoints={viaWaypoints}

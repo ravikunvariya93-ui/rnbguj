@@ -3,6 +3,7 @@ import { withApi } from '@/lib/api/handler';
 import { badRequest, forbidden, notFound, ok } from '@/lib/api/response';
 import { canReadRoadRegistry, canWriteRoadRegistry, ROAD_REGISTRY_FORBIDDEN, ROAD_REGISTRY_WRITE_FORBIDDEN } from '@/lib/roadRegistryAccess';
 import { normalizeRuralRoad } from '@/lib/roadRegistry';
+import { resolveRoadAgreement } from '@/lib/roadAgreement';
 import RuralRoad from '@/models/RuralRoad';
 import ApprovedWork from '@/models/ApprovedWork';
 import F1 from '@/models/F1';
@@ -14,6 +15,7 @@ export const GET = withApi(async ({ session }, _request: Request, context: { par
 
     const road = await RuralRoad.findById(id).lean();
     if (!road) return notFound('Road not found.');
+    const agreement = await resolveRoadAgreement(road);
 
     let linkedRecord: { _id: string; title: string; kind: 'f1' | 'approved-works'; detail?: string } | null = null;
     const f1Id = road.f1?.toString();
@@ -39,7 +41,7 @@ export const GET = withApi(async ({ session }, _request: Request, context: { par
         detail: record.roadCategory,
     }));
 
-    return ok({ road, linkedRecord, relatedRecords });
+    return ok({ road, linkedRecord, relatedRecords, agreement });
 });
 
 export const PUT = withApi(async ({ session }, request: Request, context: { params: Promise<{ id: string }> }) => {

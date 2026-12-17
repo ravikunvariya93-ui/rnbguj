@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import WorkRouteEndpointsField from '@/components/WorkRouteEndpointsField';
-import { ROAD_CATEGORIES, ROAD_SURFACE_TYPES } from '@/lib/roadRegistry';
+import { ROAD_CATEGORIES, ROAD_SCHEMES, ROAD_SURFACE_TYPES, SUB_DIVISIONS, TALUKAS } from '@/lib/roadRegistry';
 
 export interface RoadFormInitial {
     _id?: string;
@@ -25,11 +25,13 @@ export interface RoadFormInitial {
     surfaceCondition?: string;
     constructedYear?: number | string;
     contractorName?: string;
+    scheme?: string;
+    lastTreatmentYear?: number | string;
+    surveyorName?: string;
+    surveyorDesignation?: string;
+    remarks?: string;
     approvedWork?: string;
 }
-
-const SUB_DIVISIONS = ['Bhavnagar', 'Mahuva', 'Palitana', 'Talaja', 'Shihor', 'Vallabhipur'];
-const TALUKAS = ['Bhavnagar', 'Shihor', 'Umrala', 'Gariyadhar', 'Palitana', 'Mahuva', 'Talaja', 'Ghogha', 'Jesar', 'Vallabhipur'];
 
 function deriveRouteVillages(initial: RoadFormInitial): string[] {
     if (Array.isArray(initial.villages) && initial.villages.length > 0) return initial.villages;
@@ -61,10 +63,15 @@ export default function RoadRegistryForm({ initialData = {}, isEditing = false }
         surfaceCondition: initialData.surfaceCondition || '',
         constructedYear: initialData.constructedYear?.toString() || '',
         contractorName: initialData.contractorName || '',
+        scheme: initialData.scheme || '',
+        lastTreatmentYear: initialData.lastTreatmentYear?.toString() || '',
+        surveyorName: initialData.surveyorName || '',
+        surveyorDesignation: initialData.surveyorDesignation || '',
+        remarks: initialData.remarks || '',
         approvedWork: typeof initialData.approvedWork === 'string' ? initialData.approvedWork : '',
     });
 
-    const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
         setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
     const setVillages = (villages: string[]) => setForm((prev) => ({
@@ -93,6 +100,7 @@ export default function RoadRegistryForm({ initialData = {}, isEditing = false }
                 lengthKm: form.lengthKm === '' ? undefined : Number(form.lengthKm),
                 widthM: form.widthM === '' ? undefined : Number(form.widthM),
                 constructedYear: form.constructedYear === '' ? undefined : Number(form.constructedYear),
+                lastTreatmentYear: form.lastTreatmentYear === '' ? undefined : Number(form.lastTreatmentYear),
                 approvedWork: form.approvedWork || undefined,
             };
             const url = isEditing ? `/api/road-registry/${initialData._id}` : '/api/road-registry';
@@ -192,6 +200,29 @@ export default function RoadRegistryForm({ initialData = {}, isEditing = false }
                 <div className="sm:col-span-2">
                     <label htmlFor="contractorName" className={labelClass}>Contractor</label>
                     <input id="contractorName" value={form.contractorName} onChange={set('contractorName')} className={inputClass} />
+                </div>
+                <div className="sm:col-span-2">
+                    <label htmlFor="scheme" className={labelClass}>Scheme</label>
+                    <select id="scheme" value={form.scheme} onChange={set('scheme')} className={inputClass}>
+                        <option value="">-- Select --</option>
+                        {ROAD_SCHEMES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                </div>
+                <div className="sm:col-span-2">
+                    <label htmlFor="lastTreatmentYear" className={labelClass}>Last Treatment Year</label>
+                    <input id="lastTreatmentYear" type="number" min={1900} max={2100} value={form.lastTreatmentYear} onChange={set('lastTreatmentYear')} className={inputClass} />
+                </div>
+                <div className="sm:col-span-3">
+                    <label htmlFor="surveyorName" className={labelClass}>Surveyor Name</label>
+                    <input id="surveyorName" value={form.surveyorName} onChange={set('surveyorName')} className={inputClass} />
+                </div>
+                <div className="sm:col-span-3">
+                    <label htmlFor="surveyorDesignation" className={labelClass}>Surveyor Designation</label>
+                    <input id="surveyorDesignation" value={form.surveyorDesignation} onChange={set('surveyorDesignation')} className={inputClass} />
+                </div>
+                <div className="sm:col-span-6">
+                    <label htmlFor="remarks" className={labelClass}>Remarks</label>
+                    <textarea id="remarks" rows={3} value={form.remarks} onChange={set('remarks')} className={inputClass} />
                 </div>
             </div>
             <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">

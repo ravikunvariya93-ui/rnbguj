@@ -9,11 +9,14 @@ function isValidObjectId(value: string): boolean {
 export const ROAD_CATEGORIES = ['VR', 'VR NP', 'ODR', 'MDR', 'SH'] as const;
 export const ROAD_SURFACE_TYPES = ['WBM', 'Bituminous', 'Concrete', 'Earthen'] as const;
 export const ROAD_SURFACE_CONDITIONS = ['Good', 'Fair', 'Poor'] as const;
+export const ROAD_SCHEMES = ['PMGSY-I', 'DAJGUA', 'PM-AJAY', 'PM-JANMAN', 'RCPLWEA', 'MMGSY', 'VVP', 'Other'] as const;
+export const SUB_DIVISIONS = ['Bhavnagar', 'Mahuva', 'Palitana', 'Talaja', 'Shihor', 'Vallabhipur'] as const;
+export const TALUKAS = ['Bhavnagar', 'Shihor', 'Umrala', 'Gariyadhar', 'Palitana', 'Mahuva', 'Talaja', 'Ghogha', 'Jesar', 'Vallabhipur'] as const;
 export const MAINTENANCE_TYPES = ['Periodic Renewal', 'Patchwork', 'Resurfacing', 'Other'] as const;
 export const TRACK_ROAD_LANE_TYPES = ['Single Lane (3.75 Meter)', 'Double Lane (7.50 Meter)', 'Multi Lane'] as const;
 export const TRACK_ROAD_ASSET_TYPES = ['Hume pipe', 'Slab Culvert', 'Vented Causeway', 'Flushed Causeway', 'Box Culvert', 'Culvert', 'Bridge', 'Slab', 'Drain', 'Other'] as const;
 const TRACK_ROAD_MAX_ASSETS = 100;
-const TRACK_ROAD_MAX_PHOTOS = 6;
+export const TRACK_ROAD_MAX_PHOTOS = 6;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -50,6 +53,11 @@ export interface NormalizedRuralRoad {
     surfaceCondition?: string;
     constructedYear?: number;
     contractorName: string;
+    scheme?: string;
+    lastTreatmentYear?: number;
+    surveyorName?: string;
+    surveyorDesignation?: string;
+    remarks?: string;
     approvedWork?: string;
     f1?: string;
     mobileDraftId?: string;
@@ -83,6 +91,11 @@ export function normalizeRuralRoad(input: unknown): NormalizedRuralRoad | null {
     const approvedWorkRaw = typeof input.approvedWork === 'string' ? input.approvedWork.trim() : '';
     const f1Raw = typeof input.f1 === 'string' ? input.f1.trim() : '';
     const mobileDraftIdRaw = typeof input.mobileDraftId === 'string' ? input.mobileDraftId.trim() : '';
+    const scheme = readString(input.scheme, 120);
+    const lastTreatmentYear = readNumber(input.lastTreatmentYear);
+    const surveyorName = readString(input.surveyorName, 120);
+    const surveyorDesignation = readString(input.surveyorDesignation, 120);
+    const remarks = readString(input.remarks, 1000);
 
     return {
         name,
@@ -100,6 +113,11 @@ export function normalizeRuralRoad(input: unknown): NormalizedRuralRoad | null {
         ...(surfaceCondition ? { surfaceCondition } : {}),
         ...(constructedYear !== null && constructedYear >= 1900 && constructedYear <= 2100 ? { constructedYear: Math.round(constructedYear) } : {}),
         contractorName: readString(input.contractorName, 120),
+        ...(scheme ? { scheme } : {}),
+        ...(lastTreatmentYear !== null && lastTreatmentYear >= 1900 && lastTreatmentYear <= 2100 ? { lastTreatmentYear: Math.round(lastTreatmentYear) } : {}),
+        ...(surveyorName ? { surveyorName } : {}),
+        ...(surveyorDesignation ? { surveyorDesignation } : {}),
+        ...(remarks ? { remarks } : {}),
         ...(approvedWorkRaw && isValidObjectId(approvedWorkRaw) ? { approvedWork: approvedWorkRaw } : {}),
         ...(f1Raw && isValidObjectId(f1Raw) ? { f1: f1Raw } : {}),
         ...(/^[A-Za-z0-9_-]{1,80}$/.test(mobileDraftIdRaw) ? { mobileDraftId: mobileDraftIdRaw } : {}),

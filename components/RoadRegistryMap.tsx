@@ -5,8 +5,9 @@ import L from 'leaflet';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { RoadSurvey } from '@/lib/roadSurvey';
+import { canonicalAssets, type RoadAssetSource } from '@/lib/roadAssets';
 
-interface MapRoad {
+interface MapRoad extends RoadAssetSource {
     _id: string;
     name: string;
     roadCategory?: string;
@@ -83,15 +84,16 @@ export default function RoadRegistryMap() {
                         bounds.push([endpoint.lat, endpoint.lng]);
                     });
 
-                    survey.features.forEach((feature) => {
-                        const desc = [feature.condition ? `Condition: ${feature.condition}` : '', typeof feature.chainageM === 'number' ? `Chainage: ${feature.chainageM} m` : '']
+                    canonicalAssets(road).forEach((asset) => {
+                        if (typeof asset.lat !== 'number' || typeof asset.lng !== 'number') return;
+                        const desc = [asset.condition ? `Condition: ${asset.condition}` : '', typeof asset.chainageKm === 'number' ? `Chainage: ${asset.chainageKm.toFixed(3)} km` : '']
                             .filter(Boolean).join('<br>');
-                        L.circleMarker([feature.lat, feature.lng], {
+                        L.circleMarker([asset.lat, asset.lng], {
                             radius: 4,
                             color: '#1d4ed8',
                             fillColor: '#60a5fa',
                             fillOpacity: 0.9,
-                        }).bindTooltip(`${feature.label}${desc ? `<br>${desc}` : ''}`).addTo(map);
+                        }).bindTooltip(`${asset.assetType}${desc ? `<br>${desc}` : ''}`).addTo(map);
                     });
                 }
 

@@ -1,7 +1,9 @@
 import JSZip from 'jszip';
 import {
+    ROAD_SURVEY_CONDITIONS,
     ROAD_SURVEY_MAX_FEATURES,
     ROAD_SURVEY_MAX_PATH_POINTS,
+    type RoadSurveyCondition,
     type RoadSurveyEndpoint,
     type RoadSurveyFeature,
     type RoadSurveyPoint,
@@ -148,7 +150,7 @@ export async function parseKmlSurvey(
                 label,
                 ...coordinate,
                 ...(noteParts.length > 0 ? { note: noteParts.join(' — ') } : {}),
-                ...(['Good', 'Fair', 'Poor', 'Damaged'].includes(condition) ? { condition: condition as 'Good' | 'Fair' | 'Poor' | 'Damaged' } : {}),
+                ...((ROAD_SURVEY_CONDITIONS as readonly string[]).includes(condition) ? { condition: condition as RoadSurveyCondition } : {}),
                 ...(Number.isFinite(chainageM) && chainageM >= 0 ? { chainageM: Math.round(chainageM) } : {}),
                 at,
             });

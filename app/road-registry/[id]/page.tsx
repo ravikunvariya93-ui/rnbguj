@@ -6,6 +6,7 @@ import F1 from '@/models/F1';
 import { auth } from '@/auth';
 import { canAccessModuleServer } from '@/lib/accessServer';
 import { canWriteRoadRegistry } from '@/lib/roadRegistryAccess';
+import { resolveRoadAgreement } from '@/lib/roadAgreement';
 import { resolveVillageCoords } from '@/lib/villageCoords';
 import RoadRegistryDetailClient from './RoadRegistryDetailClient';
 
@@ -45,6 +46,7 @@ export default async function RoadRegistryDetailPage({ params }: { params: Promi
     if (!road) notFound();
 
     const canWrite = await canWriteRoadRegistry(session);
+    const agreement = await resolveRoadAgreement(road);
 
     let linkedRecord: { _id: string; title: string; kind: 'f1' | 'approved-works'; detail?: string } | null = null;
     const f1Id = road.f1?.toString();
@@ -89,6 +91,7 @@ export default async function RoadRegistryDetailPage({ params }: { params: Promi
             relatedRecords={relatedRecords}
             canWrite={canWrite}
             viaWaypoints={viaWaypoints}
+            agreement={agreement}
         />
     );
 }

@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { Download, FileArchive, MapPinned } from 'lucide-react';
 import VillageOptionPicker from '@/components/VillageOptionPicker';
-import { buildRoadSurveyKml, downloadKml, downloadKmz } from '@/lib/kml';
+import { buildRegistryKml, buildRoadSurveyKml, downloadKml, downloadKmz } from '@/lib/kml';
 import type { ViaWaypoint } from '@/lib/kml';
+import type { NormalizedTrackRoadAsset } from '@/lib/roadRegistry';
 import type { RoadSurvey } from '@/lib/roadSurvey';
 
 const AaeRoadMap = dynamic(() => import('@/components/AaeRoadMap'), {
@@ -21,6 +22,7 @@ interface AaeRoadMappingSectionProps {
     startVillage: string;
     endVillage: string;
     initialSurvey?: RoadSurvey;
+    assets?: NormalizedTrackRoadAsset[];
     surfaceCondition?: string;
     canWrite: boolean;
     viaWaypoints?: ViaWaypoint[];
@@ -34,6 +36,7 @@ export default function AaeRoadMappingSection({
     startVillage: initialStart,
     endVillage: initialEnd,
     initialSurvey,
+    assets = [],
     surfaceCondition,
     canWrite,
     viaWaypoints,
@@ -76,14 +79,18 @@ export default function AaeRoadMappingSection({
     const fileBaseName = () => `${roadName || 'road'}-${startVillage || survey?.start.village || ''}-${endVillage || survey?.end.village || ''}`
         .trim().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 100) || 'road-survey';
 
+    const buildKml = () => survey
+        ? buildRoadSurveyKml(survey, roadName, viaWaypoints, assets)
+        : buildRegistryKml([{ name: roadName, assets, viaWaypoints }]);
+
     const handleDownloadKml = () => {
-        if (!survey) return;
-        downloadKml(buildRoadSurveyKml(survey, roadName, viaWaypoints), `${fileBaseName()}.kml`);
+        if (!survey && assets.length === 0) return;
+        downloadKml(buildKml(), `${fileBaseName()}.kml`);
     };
 
     const handleDownloadKmz = async () => {
-        if (!survey) return;
-        await downloadKmz(buildRoadSurveyKml(survey, roadName, viaWaypoints), `${fileBaseName()}.kmz`);
+        if (!survey && assets.length === 0) return;
+        await downloadKmz(buildKml(), `${fileBaseName()}.kmz`);
     };
 
     return (
@@ -98,7 +105,7 @@ export default function AaeRoadMappingSection({
                         <p className="text-xs text-slate-400 font-medium">Record road alignment, structures and condition for Google Earth</p>
                     </div>
                 </div>
-                {survey && (
+                {(survey || assets.length > 0) && (
                     <div className="flex gap-2">
                         <button
                             type="button"
@@ -180,7 +187,7 @@ export default function AaeRoadMappingSection({
                     <p className="text-xs text-slate-500">No road survey has been recorded for this road yet.</p>
                 )}
                 {survey && !mapState?.mode && (
-                    <p className="text-xs text-slate-500">Surveyed by {survey.authorName || 'AAE'} · {survey.path.length} GPS points · {survey.features.length} features</p>
+                    <p className="text-xs text-slate-500">Surveyed by {survey.authorName || 'AAE'} · {survey.path.length} GPS points · {assets.length > 0 ? assets.length : survey.features.length} assets</p>
                 )}
             </div>
         </div>

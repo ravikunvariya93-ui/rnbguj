@@ -6,6 +6,7 @@ import dbConnect from '@/lib/db';
 import RuralRoad from '@/models/RuralRoad';
 import { auth } from '@/auth';
 import { canAccessModuleServer } from '@/lib/accessServer';
+import { canWriteRoadRegistry, ROAD_REGISTRY_WRITE_FORBIDDEN } from '@/lib/roadRegistryAccess';
 import RoadRegistryForm, { type RoadFormInitial } from '@/components/RoadRegistryForm';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,14 @@ export default async function EditRoadPage({ params }: { params: Promise<{ id: s
         return (
             <div className="bg-white p-8 shadow-sm rounded-xl border border-slate-100 text-center">
                 <p className="text-sm font-semibold text-slate-600">Your role does not have access to Road Registry.</p>
+            </div>
+        );
+    }
+
+    if (!(await canWriteRoadRegistry(session))) {
+        return (
+            <div className="bg-white p-8 shadow-sm rounded-xl border border-slate-100 text-center">
+                <p className="text-sm font-semibold text-slate-600">{ROAD_REGISTRY_WRITE_FORBIDDEN}</p>
             </div>
         );
     }
@@ -43,6 +52,11 @@ export default async function EditRoadPage({ params }: { params: Promise<{ id: s
         surfaceCondition: road.surfaceCondition,
         constructedYear: road.constructedYear,
         contractorName: road.contractorName,
+        scheme: road.scheme,
+        lastTreatmentYear: road.lastTreatmentYear,
+        surveyorName: road.surveyorName,
+        surveyorDesignation: road.surveyorDesignation,
+        remarks: road.remarks,
         approvedWork: road.approvedWork?.toString(),
     };
 

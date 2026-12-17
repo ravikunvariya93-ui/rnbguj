@@ -3,6 +3,7 @@ import { withApi } from '@/lib/api/handler';
 import { forbidden } from '@/lib/api/response';
 import { canReadRoadRegistry, ROAD_REGISTRY_FORBIDDEN } from '@/lib/roadRegistryAccess';
 import { buildKmz, buildRegistryKml, type RegistryKmlRoad, type ViaWaypoint } from '@/lib/kml';
+import { canonicalAssets } from '@/lib/roadAssets';
 import { resolveVillageCoords } from '@/lib/villageCoords';
 import RuralRoad from '@/models/RuralRoad';
 
@@ -11,18 +12,20 @@ export const GET = withApi(async ({ session }, request: Request) => {
 
     const url = new URL(request.url);
     const format = url.searchParams.get('format') === 'kmz' ? 'kmz' : 'kml';
-    const query: Record<string, unknown> = { hasSurvey: true };
+    const query: Record<string, unknown> = {
+        $or: [{ hasSurvey: true }, { 'trackRoad.assets.0': { $exists: true } }],
+    };
     for (const field of ['taluka', 'subDivision', 'roadCategory'] as const) {
         const value = url.searchParams.get(field)?.trim();
         if (value) query[field] = value;
     }
 
     const roads = await RuralRoad.find(query)
-        .select('name surfaceCondition survey viaVillages routeVillages taluka subDivision')
+        .select('name surfaceCondition survey trackRoad viaVillages routeVillages taluka subDivision')
         .lean();
 
     const registryRoads: RegistryKmlRoad[] = await Promise.all(
-        roads.filter((r) => r.survey).map(async (r) => {
+        roads.filter((r) => r.survey || (r.trackRoad?.assets ?? []).length > 0).map(async (r) => {
             const viaNames: string[] = Array.isArray(r.viaVillages) && r.viaVillages.length > 0
                 ? r.viaVillages
                 : (Array.isArray(r.routeVillages) ? r.routeVillages.slice(1, -1) : []);
@@ -33,7 +36,8 @@ export const GET = withApi(async ({ session }, request: Request) => {
             return {
                 name: r.name,
                 surfaceCondition: r.surfaceCondition || undefined,
-                survey: r.survey!,
+                survey: r.survey || undefined,
+                assets: canonicalAssets(r),
                 viaWaypoints,
             };
         })

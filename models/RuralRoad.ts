@@ -1,5 +1,5 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
-import type { RoadSurvey } from '@/lib/roadSurvey';
+import { ROAD_SURVEY_CONDITIONS, type RoadSurvey } from '@/lib/roadSurvey';
 import { ROAD_CATEGORIES, ROAD_SURFACE_TYPES, ROAD_SURFACE_CONDITIONS } from '@/lib/roadRegistry';
 
 export interface IRuralRoad extends Document {
@@ -18,6 +18,11 @@ export interface IRuralRoad extends Document {
     surfaceCondition?: string;
     constructedYear?: number;
     contractorName: string;
+    scheme?: string;
+    lastTreatmentYear?: number;
+    surveyorName?: string;
+    surveyorDesignation?: string;
+    remarks?: string;
     approvedWork?: Types.ObjectId;
     f1?: Types.ObjectId;
     survey?: RoadSurvey;
@@ -80,7 +85,7 @@ const RoadSurveyFeatureSchema = new Schema({
     lng: { type: Number, required: true },
     note: { type: String },
     at: { type: Date, required: true },
-    condition: { type: String, enum: ['Good', 'Fair', 'Poor', 'Damaged'] },
+    condition: { type: String, enum: [...ROAD_SURVEY_CONDITIONS] },
     chainageM: { type: Number },
     photoUrl: { type: String },
 }, { _id: false });
@@ -95,6 +100,7 @@ const RoadSurveySchema = new Schema({
     features: { type: [RoadSurveyFeatureSchema], default: [] },
     authorId: { type: String },
     authorName: { type: String },
+    authorDesignation: { type: String },
 }, { _id: false });
 
 const MaintenanceSchema = new Schema({
@@ -147,6 +153,11 @@ const RuralRoadSchema: Schema = new Schema({
     surfaceCondition: { type: String, enum: [...ROAD_SURFACE_CONDITIONS, ''] },
     constructedYear: { type: Number },
     contractorName: { type: String },
+    scheme: { type: String },
+    lastTreatmentYear: { type: Number },
+    surveyorName: { type: String },
+    surveyorDesignation: { type: String },
+    remarks: { type: String },
     approvedWork: { type: Schema.Types.ObjectId, ref: 'ApprovedWork', index: true },
     f1: { type: Schema.Types.ObjectId, ref: 'F1', index: true },
     survey: { type: RoadSurveySchema, default: undefined },

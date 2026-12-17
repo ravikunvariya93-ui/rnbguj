@@ -1,5 +1,25 @@
 import JSZip from 'jszip';
 import type { RoadSurvey } from '@/lib/roadSurvey';
+import type { NormalizedTrackRoadAsset } from '@/lib/roadRegistry';
+import { featureToAsset } from '@/lib/roadAssets';
+
+function assetPlacemarks(assets: NormalizedTrackRoadAsset[]): string {
+    return assets
+        .filter((asset) => typeof asset.lat === 'number' && typeof asset.lng === 'number')
+        .map((asset, index) => {
+            const parts = [asset.assetType];
+            if (asset.condition) parts.push(`Condition: ${asset.condition}`);
+            if (typeof asset.chainageKm === 'number') parts.push(`Chainage: ${asset.chainageKm.toFixed(3)} km`);
+            if (typeof asset.lengthM === 'number') parts.push(`Span/length: ${asset.lengthM} m`);
+            if (typeof asset.widthM === 'number') parts.push(`Width: ${asset.widthM} m`);
+            if (typeof asset.vents === 'number') parts.push(`Vents: ${asset.vents}`);
+            if (typeof asset.yearBuilt === 'number') parts.push(`Year built: ${asset.yearBuilt}`);
+            const firstPhoto = asset.photos?.[0];
+            if (firstPhoto?.url) parts.push(`Photo: ${firstPhoto.url}`);
+            return pointPlacemark(`${index + 1}. ${asset.assetType}`, parts.join(' — '), asset.lat!, asset.lng!);
+        })
+        .join('');
+}
 
 function escapeXml(value: string): string {
     return value
@@ -31,9 +51,9 @@ function viaWaypointPlacemarks(waypoints?: ViaWaypoint[]): string {
         .join('');
 }
 
-export function buildRoadSurveyKml(survey: RoadSurvey, workName: string, viaWaypoints?: ViaWaypoint[]): string {
+export function buildRoadSurveyKml(survey: RoadSurvey, workName: string, viaWaypoints?: ViaWaypoint[], assets?: NormalizedTrackRoadAsset[]): string {
     const placemarks: string[] = [];
-    const { start, end, path, features } = survey;
+    const { start, end, path } = survey;
 
     if (typeof start.lat === 'number' && typeof start.lng === 'number') {
         placemarks.push(pointPlacemark(`Start: ${start.village}`, 'Road survey start', start.lat, start.lng, survey.startedAt));
@@ -50,13 +70,8 @@ export function buildRoadSurveyKml(survey: RoadSurvey, workName: string, viaWayp
         placemarks.push(`<Placemark><name>Road alignment</name><description>${escapeXml(`${start.village} to ${end.village}`)}</description><LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${coords}</coordinates></LineString></Placemark>`);
     }
 
-    features.forEach((feature, index) => {
-        const parts = [feature.type];
-        if (feature.condition) parts.push(`Condition: ${feature.condition}`);
-        if (typeof feature.chainageM === 'number') parts.push(`Chainage: ${feature.chainageM} m`);
-        if (feature.note) parts.push(feature.note);
-        placemarks.push(pointPlacemark(`${index + 1}. ${feature.label}`, parts.join(' — '), feature.lat, feature.lng, feature.at));
-    });
+    const assetMarks = assetPlacemarks(assets && assets.length > 0 ? assets : survey.features.map(featureToAsset));
+    if (assetMarks) placemarks.push(assetMarks);
 
     return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${escapeXml(`${workName || 'Road'} — ${start.village} to ${end.village}`)}</name>${placemarks.join('')}</Document></kml>`;
 }
@@ -64,12 +79,13 @@ export function buildRoadSurveyKml(survey: RoadSurvey, workName: string, viaWayp
 export interface RegistryKmlRoad {
     name: string;
     surfaceCondition?: string;
-    survey: RoadSurvey;
+    survey?: RoadSurvey;
+    assets?: NormalizedTrackRoadAsset[];
     viaWaypoints?: ViaWaypoint[];
 }
 
-function surveyPlacemarks(survey: RoadSurvey): string {
-    const { start, end, path, features } = survey;
+function surveyPlacemarks(survey: RoadSurvey, assets: NormalizedTrackRoadAsset[] = []): string {
+    const { start, end, path } = survey;
     const placemarks: string[] = [];
     if (typeof start.lat === 'number' && typeof start.lng === 'number') {
         placemarks.push(pointPlacemark(`Start: ${start.village}`, 'Road survey start', start.lat, start.lng, survey.startedAt));
@@ -81,20 +97,19 @@ function surveyPlacemarks(survey: RoadSurvey): string {
         const coords = path.map((p) => `${p.lng},${p.lat},0`).join(' ');
         placemarks.push(`<Placemark><name>Road alignment</name><description>${escapeXml(`${start.village} to ${end.village}`)}</description><LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${coords}</coordinates></LineString></Placemark>`);
     }
-    features.forEach((feature, index) => {
-        const parts = [feature.type];
-        if (feature.condition) parts.push(`Condition: ${feature.condition}`);
-        if (typeof feature.chainageM === 'number') parts.push(`Chainage: ${feature.chainageM} m`);
-        if (feature.note) parts.push(feature.note);
-        placemarks.push(pointPlacemark(`${index + 1}. ${feature.label}`, parts.join(' — '), feature.lat, feature.lng, feature.at));
-    });
+    const resolved = assets.length > 0 ? assets : survey.features.map(featureToAsset);
+    const marks = assetPlacemarks(resolved);
+    if (marks) placemarks.push(marks);
     return placemarks.join('');
 }
 
 export function buildRegistryKml(roads: RegistryKmlRoad[]): string {
     const folders = roads.map((road) => {
         const desc = road.surfaceCondition ? `Surface condition: ${road.surfaceCondition}` : '';
-        return `<Folder><name>${escapeXml(road.name)}</name>${desc ? `<description>${escapeXml(desc)}</description>` : ''}${surveyPlacemarks(road.survey)}${viaWaypointPlacemarks(road.viaWaypoints)}</Folder>`;
+        const marks = road.survey
+            ? surveyPlacemarks(road.survey, road.assets)
+            : assetPlacemarks(road.assets ?? []);
+        return `<Folder><name>${escapeXml(road.name)}</name>${desc ? `<description>${escapeXml(desc)}</description>` : ''}${marks}${viaWaypointPlacemarks(road.viaWaypoints)}</Folder>`;
     }).join('');
     return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Rural Road Registry</name>${folders}</Document></kml>`;
 }

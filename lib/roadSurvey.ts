@@ -1,7 +1,7 @@
 export const ROAD_SURVEY_FEATURE_TYPES = ['Slab', 'Darin', 'Culvert', 'Bridge', 'Drain'] as const;
 export const ROAD_SURVEY_MAX_PATH_POINTS = 5000;
 export const ROAD_SURVEY_MAX_FEATURES = 500;
-export const ROAD_SURVEY_CONDITIONS = ['Good', 'Fair', 'Poor', 'Damaged'] as const;
+export const ROAD_SURVEY_CONDITIONS = ['Good', 'Fair', 'Poor', 'Damaged', 'Washed Out'] as const;
 export type RoadSurveyCondition = (typeof ROAD_SURVEY_CONDITIONS)[number];
 
 export interface RoadSurveyPointLike { lat: number; lng: number; }
@@ -72,6 +72,7 @@ export interface RoadSurvey {
     features: RoadSurveyFeature[];
     authorId?: string;
     authorName?: string;
+    authorDesignation?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -174,5 +175,8 @@ export function normalizeRoadSurvey(input: unknown): RoadSurvey | null {
         ...(status === 'completed' ? { completedAt: readDate(input.completedAt, now) } : {}),
         path,
         features,
+        ...(readString(input.authorId, 80) ? { authorId: readString(input.authorId, 80) } : {}),
+        ...(readString(input.authorName, 120) ? { authorName: readString(input.authorName, 120) } : {}),
+        ...(readString(input.authorDesignation, 120) ? { authorDesignation: readString(input.authorDesignation, 120) } : {}),
     };
 }

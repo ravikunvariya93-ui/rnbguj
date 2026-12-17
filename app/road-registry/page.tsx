@@ -134,13 +134,8 @@ export default async function RoadRegistryListPage({ searchParams }: Props) {
         <ListPageLayout
             title="Road Registry"
             subtitle={subtitle}
-            addHref="/road-registry/new"
+            addHref={canWrite ? '/road-registry/new' : undefined}
             addLabel="Add New Road"
-            extraActions={canWrite ? (
-                <Link href="/road-registry/mobile-survey" className="inline-flex min-h-11 items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-700 hover:bg-emerald-100">
-                    Mobile survey
-                </Link>
-            ) : undefined}
             searchPlaceholder="Search road or village..."
             filterActive={filterActive}
             clearFiltersHref="/road-registry"

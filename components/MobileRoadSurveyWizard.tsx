@@ -5,7 +5,16 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { Loader2, MapPin, Navigation, Plus, Square, Trash2 } from 'lucide-react';
 import WorkRouteEndpointsField from '@/components/WorkRouteEndpointsField';
-import { ROAD_CATEGORIES, ROAD_SURFACE_TYPES, TRACK_ROAD_ASSET_TYPES, TRACK_ROAD_LANE_TYPES } from '@/lib/roadRegistry';
+import {
+    ROAD_CATEGORIES,
+    ROAD_SCHEMES,
+    ROAD_SURFACE_TYPES,
+    SUB_DIVISIONS,
+    TALUKAS,
+    TRACK_ROAD_ASSET_TYPES,
+    TRACK_ROAD_LANE_TYPES,
+    TRACK_ROAD_MAX_PHOTOS,
+} from '@/lib/roadRegistry';
 import {
     computeChainageM,
     ROAD_SURVEY_CONDITIONS,
@@ -36,10 +45,7 @@ const MobileRoadSurveyMap = dynamic(() => import('@/components/MobileRoadSurveyM
     loading: () => <div className="h-56 w-full animate-pulse rounded-xl bg-slate-100 sm:h-72" />,
 });
 
-const SUB_DIVISIONS = ['Bhavnagar', 'Mahuva', 'Palitana', 'Talaja', 'Shihor', 'Vallabhipur'];
-const TALUKAS = ['Bhavnagar', 'Shihor', 'Umrala', 'Gariyadhar', 'Palitana', 'Mahuva', 'Talaja', 'Ghogha', 'Jesar', 'Vallabhipur'];
-
-const ASSET_MAX_PHOTOS = 3;
+const ASSET_MAX_PHOTOS = TRACK_ROAD_MAX_PHOTOS;
 
 interface AssetFormState {
     assetType: string;
@@ -131,7 +137,7 @@ export default function MobileRoadSurveyWizard() {
     }, [flushDraft]);
 
     useEffect(() => {
-        if (draft.step !== 3 || !draft.roadId) {
+        if (draft.step !== 4 || !draft.roadId) {
             setConflict(false);
             setAcknowledgeOverwrite(false);
             return;
@@ -414,12 +420,12 @@ export default function MobileRoadSurveyWizard() {
             {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{error}</p>}
 
             <div className="flex gap-1" aria-label="Survey progress">
-                {[1, 2, 3].map((step) => (
+                {[1, 2, 3, 4].map((step) => (
                     <div key={step} className={`h-1.5 flex-1 rounded-full ${draft.step >= step ? 'bg-emerald-500' : 'bg-slate-200'}`} />
                 ))}
             </div>
             <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                Step {draft.step} of 3: {draft.step === 1 ? 'Road details' : draft.step === 2 ? 'GPS walk & assets' : 'Finish survey'}
+                Step {draft.step} of 4: {draft.step === 1 ? 'Road details' : draft.step === 2 ? 'GPS walk & assets' : draft.step === 3 ? 'Finish survey' : 'Review & submit'}
             </p>
 
             {draft.step === 1 && (
@@ -600,19 +606,85 @@ export default function MobileRoadSurveyWizard() {
                         <p>{draft.road.villages.join(' → ')}</p>
                         <p className="mt-2">{draft.survey.path.length} GPS points · {draft.assets.length} assets · {totalDistanceM} m walked</p>
                     </div>
+                    <label className={labelClass}>Scheme
+                        <input className={inputClass} list="road-schemes" value={draft.road.scheme || ''} onChange={(e) => setRoadField('scheme', e.target.value)} placeholder="e.g. MMGSY" />
+                    </label>
+                    <datalist id="road-schemes">
+                        {ROAD_SCHEMES.map((scheme) => <option key={scheme} value={scheme} />)}
+                    </datalist>
+                    <div className="grid grid-cols-2 gap-2">
+                        <label className={labelClass}>Road average width (m)
+                            <input className={inputClass} type="number" step="0.01" min="0" value={draft.road.widthM || ''} onChange={(e) => setRoadField('widthM', e.target.value)} />
+                        </label>
+                        <label className={labelClass}>Last treatment year
+                            <input className={inputClass} type="number" min="1900" max="2100" value={draft.road.lastTreatmentYear || ''} onChange={(e) => setRoadField('lastTreatmentYear', e.target.value)} placeholder="e.g. 2020" />
+                        </label>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                        <label className={labelClass}>Surveyor name
+                            <input className={inputClass} value={draft.road.surveyorName || ''} onChange={(e) => setRoadField('surveyorName', e.target.value)} placeholder="e.g. P K Makwana" />
+                        </label>
+                        <label className={labelClass}>Surveyor designation
+                            <input className={inputClass} value={draft.road.surveyorDesignation || ''} onChange={(e) => setRoadField('surveyorDesignation', e.target.value)} placeholder="e.g. AAE" />
+                        </label>
+                    </div>
+                    <label className={labelClass}>Remarks
+                        <textarea className={`${inputClass} min-h-20`} rows={3} value={draft.road.remarks || ''} onChange={(e) => setRoadField('remarks', e.target.value)} placeholder="Any remark to highlight a situation on road" />
+                    </label>
                     <label className={labelClass}>Road surface condition
                         <select className={inputClass} value={draft.surfaceCondition || ''} onChange={(e) => applyDraft((current) => ({ ...current, surfaceCondition: e.target.value }))}>
                             <option value="">-- Not rated --</option>
                             {['Good', 'Fair', 'Poor'].map((condition) => <option key={condition} value={condition}>{condition}</option>)}
                         </select>
                     </label>
+                    <p className="text-[11px] text-slate-500">Review the details on the next step before submitting.</p>
+                </section>
+            )}
+
+            {draft.step === 4 && (
+                <section className="space-y-3">
+                    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                        <h2 className="text-sm font-bold text-slate-800">Review survey</h2>
+                        <div className="mt-2 space-y-1 text-xs text-slate-600">
+                            <p><span className="font-bold text-slate-700">Road:</span> {draft.road.name}</p>
+                            <p><span className="font-bold text-slate-700">Route:</span> {draft.road.villages.join(' → ')}</p>
+                            <p><span className="font-bold text-slate-700">Scheme:</span> {draft.road.scheme || '-'} · <span className="font-bold text-slate-700">Width:</span> {draft.road.widthM || '-'} m · <span className="font-bold text-slate-700">Last treatment:</span> {draft.road.lastTreatmentYear || '-'}</p>
+                            <p><span className="font-bold text-slate-700">Surveyor:</span> {draft.road.surveyorName || '-'}{draft.road.surveyorDesignation ? ` (${draft.road.surveyorDesignation})` : ''}</p>
+                            <p><span className="font-bold text-slate-700">Surface condition:</span> {draft.surfaceCondition || '-'}</p>
+                            {draft.road.remarks ? <p><span className="font-bold text-slate-700">Remarks:</span> {draft.road.remarks}</p> : null}
+                            <p className="pt-1">{draft.survey.path.length} GPS points · {draft.assets.length} assets · {totalDistanceM} m walked</p>
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                            <button type="button" className={`${buttonClass} bg-slate-100 text-slate-700`} onClick={() => applyDraft((current) => ({ ...current, step: 1 }))}>Edit road details</button>
+                            <button type="button" className={`${buttonClass} bg-slate-100 text-slate-700`} onClick={() => applyDraft((current) => ({ ...current, step: 2 }))}>Edit assets</button>
+                        </div>
+                    </div>
+                    {draft.assets.length > 0 ? (
+                        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                            <p className="text-xs font-bold text-slate-700">Assets &amp; structures</p>
+                            {draft.assets.map((asset, index) => (
+                                <div key={asset.assetId} className="rounded-lg border border-slate-100 bg-slate-50 p-2">
+                                    <p className="text-xs font-bold text-slate-700">{index + 1}. {asset.assetType} — {asset.condition || 'No condition'}</p>
+                                    <p className="text-[11px] text-slate-500">Chainage {asset.chainageKm ?? 0} km · span {asset.lengthM ?? '-'} m · width {asset.widthM ?? '-'} m · vents {asset.vents ?? '-'}</p>
+                                    {asset.photos.length > 0 && (
+                                        <div className="mt-1 flex flex-wrap gap-2">
+                                            {asset.photos.map((photo) => (
+                                                <a key={photo.url} className="text-[11px] font-bold text-emerald-700" href={`/api/blob?url=${encodeURIComponent(photo.url)}`} target="_blank" rel="noreferrer">Photo</a>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="text-[11px] text-slate-500">No assets recorded.</p>
+                    )}
                     {conflict && (
                         <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
                             <input type="checkbox" className="mt-0.5" checked={acknowledgeOverwrite} onChange={(e) => setAcknowledgeOverwrite(e.target.checked)} />
                             A newer survey exists on this road. Checking this confirms this survey replaces it.
                         </label>
                     )}
-                    <p className="text-[11px] text-slate-500">The road, its survey and its assets are saved only when you tap Finish survey.</p>
                 </section>
             )}
 
@@ -635,8 +707,14 @@ export default function MobileRoadSurveyWizard() {
                 {draft.step === 3 && (
                     <>
                         <button type="button" className={`${buttonClass} bg-slate-100 text-slate-700`} onClick={() => applyDraft((current) => ({ ...current, step: 2 }))}>Back</button>
+                        <button type="button" className={`${buttonClass} flex-1 bg-emerald-600 text-white`} onClick={() => applyDraft((current) => ({ ...current, step: 4 }))}>Continue to review</button>
+                    </>
+                )}
+                {draft.step === 4 && (
+                    <>
+                        <button type="button" className={`${buttonClass} bg-slate-100 text-slate-700`} onClick={() => applyDraft((current) => ({ ...current, step: 3 }))}>Back</button>
                         <button type="button" className={`${buttonClass} flex-1 bg-emerald-600 text-white`} disabled={saving || (conflict && !acknowledgeOverwrite)} onClick={finishSurvey}>
-                            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Finish survey
+                            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Submit survey
                         </button>
                     </>
                 )}

@@ -26,6 +26,11 @@ export interface MobileSurveyRoad {
     lengthKm?: string;
     widthM?: string;
     constructedYear?: string;
+    scheme?: string;
+    lastTreatmentYear?: string;
+    surveyorName?: string;
+    surveyorDesignation?: string;
+    remarks?: string;
 }
 
 export interface MobileSurveyAsset {
@@ -47,7 +52,7 @@ export interface MobileSurveyDraft {
     id: string;
     createdAt: string;
     updatedAt: string;
-    step: 1 | 2 | 3;
+    step: 1 | 2 | 3 | 4;
     road: MobileSurveyRoad;
     survey: RoadSurvey;
     assets: MobileSurveyAsset[];
@@ -125,7 +130,7 @@ export function isValidMobileDraft(value: unknown): value is MobileSurveyDraft {
         if (!isRecord(asset) || typeof asset.assetId !== 'string' || typeof asset.assetType !== 'string') return false;
         if (!isCoordinate(asset.lat) || !isCoordinate(asset.lng) || !Array.isArray(asset.photos)) return false;
     }
-    return value.step === 1 || value.step === 2 || value.step === 3;
+    return value.step === 1 || value.step === 2 || value.step === 3 || value.step === 4;
 }
 
 export function loadDraft(): MobileSurveyDraft | null {

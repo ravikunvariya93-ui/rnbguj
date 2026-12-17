@@ -5,6 +5,8 @@ import { badRequest, forbidden, notFound, ok } from '@/lib/api/response';
 import { parseKmlSurvey } from '@/lib/kmlImport';
 import { canWriteRoadRegistry, ROAD_REGISTRY_WRITE_FORBIDDEN } from '@/lib/roadRegistryAccess';
 import { normalizeRoadSurvey } from '@/lib/roadSurvey';
+import { normalizeTrackRoad } from '@/lib/roadRegistry';
+import { featureToAsset, mergeAssets } from '@/lib/roadAssets';
 import RuralRoad from '@/models/RuralRoad';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -48,8 +50,17 @@ export const POST = withApi(async ({ session }, request: Request, context: { par
     if (!survey) return badRequest('KML survey data is invalid.');
 
     const routeVillages = [survey.start.village, ...parsed.viaVillages, survey.end.village].filter(Boolean);
+    const existingAssets = road.trackRoad?.assets ?? [];
+    const mergedAssets = mergeAssets(existingAssets, survey.features.map(featureToAsset)).slice(0, 100);
+    const trackRoad = normalizeTrackRoad({
+        surfaceType: road.trackRoad?.surfaceType || '',
+        laneType: road.trackRoad?.laneType || '',
+        roadCategory: road.trackRoad?.roadCategory || '',
+        assets: mergedAssets,
+    });
     const set = {
         survey,
+        ...(trackRoad && (mergedAssets.length > 0 || road.trackRoad) ? { trackRoad } : {}),
         fromVillage: survey.start.village,
         toVillage: survey.end.village,
         startVillage: survey.start.village,
@@ -57,7 +68,7 @@ export const POST = withApi(async ({ session }, request: Request, context: { par
         routeVillages,
         viaVillages: parsed.viaVillages,
         hasSurvey: true,
-        featureCount: survey.features.length,
+        featureCount: mergedAssets.length,
         surveyedBy: survey.authorName || '',
         surveyedAt: new Date(survey.completedAt || survey.startedAt),
         importedKmlFileName: file.name.slice(0, 200),
