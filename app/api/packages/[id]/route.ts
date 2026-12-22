@@ -19,7 +19,7 @@ export const PUT = withApi(async (_ctx, request: Request, { params }: Ctx) => {
     const { id } = await params;
     if (!isObjectId(id)) return badRequest('Invalid package id');
     const body = await request.json();
-    const clean = sanitizeUpdate(body);
+    const clean = sanitizeUpdate(body, ['packageId']);
     if (clean.committeeDate !== undefined) {
         clean.committeeDate = clean.committeeDate ? parseDateStr(clean.committeeDate as string) : null;
     }

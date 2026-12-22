@@ -315,10 +315,11 @@ export default async function Home({ searchParams }: Props) {
             Tender.find({
                 $or: [
                     { packageName: { $regex: searchQuery, $options: 'i' } },
-                    { packageId: { $in: searchPackageIds } }
+                    { packageId: { $in: searchPackageIds } },
+                    { tenderId: { $regex: searchQuery, $options: 'i' } }
                 ]
             } as unknown as Parameters<typeof Tender.find>[0])
-            .select('_id tenderNoticeYear noticeNo srNo packageName packageId contractorName proposalDate tenderApprovalDate acceptanceLetterDate workOrderDate cancelled cancellationReason')
+            .select('_id tenderId tenderNoticeYear noticeNo srNo packageName packageId contractorName proposalDate tenderApprovalDate acceptanceLetterDate workOrderDate cancelled cancellationReason')
             .sort({ tenderNoticeYear: -1, noticeNo: 1, srNo: 1 })
             .lean(),
             ApprovedWork.find({
@@ -386,6 +387,7 @@ export default async function Home({ searchParams }: Props) {
 
             return {
                 _id: tIdStr,
+                tenderId: tender.tenderId || '-',
                 tenderNoticeYear: tender.tenderNoticeYear || '-',
                 noticeNo: tender.noticeNo || '-',
                 srNo: tender.srNo || '-',
@@ -431,12 +433,13 @@ export default async function Home({ searchParams }: Props) {
 
     const searchColumns: Column[] = [
         { key: 'tenderNoticeYear', label: 'Notice Year', width: '6%', cellClassName: 'whitespace-nowrap' },
-        { key: 'noticeNo', label: 'Notice No.', width: '7%', cellClassName: 'whitespace-nowrap' },
+        { key: 'noticeNo', label: 'Notice No.', width: '6%', cellClassName: 'whitespace-nowrap' },
         { key: 'srNo', label: 'Sr No.', align: 'center', width: '4%', cellClassName: 'whitespace-nowrap' },
+        { key: 'tenderId', label: 'Tender ID', width: '8%', cellClassName: 'whitespace-nowrap' },
         { 
             key: 'packageName', 
             label: 'Package Name', 
-            width: '14%', 
+            width: '13%',
             render: (row) => (
                 <div className="flex flex-col gap-1">
                     {row.packageId ? (
@@ -452,7 +455,7 @@ export default async function Home({ searchParams }: Props) {
         { 
             key: 'approvedWorks', 
             label: 'Approved Works', 
-            width: '16%', 
+            width: '14%',
             render: (row) => row.approvedWorks.length > 0 ? (
                 <div className="space-y-1">
                     {row.approvedWorks.map((work: string, idx: number) => (
@@ -463,12 +466,12 @@ export default async function Home({ searchParams }: Props) {
                 </div>
             ) : <span className="text-slate-400 italic">No works found</span>
         },
-        { key: 'contractorName', label: 'Contractor Name', width: '10%', cellClassName: 'break-words' },
+        { key: 'contractorName', label: 'Contractor Name', width: '9%', cellClassName: 'break-words' },
         { 
             key: 'proposalDate',
             cellClassName: 'whitespace-nowrap',
             label: 'Proposal Date', 
-            width: '8.5%', 
+            width: '8%',
             render: (row) => row.proposalDate === 'Not Required' ? (
                 <span className="text-slate-500 italic font-semibold whitespace-normal">Not Required</span>
             ) : <span className="text-slate-600">{formatShortDate(row.proposalDate)}</span> 
@@ -477,7 +480,7 @@ export default async function Home({ searchParams }: Props) {
             key: 'tenderApprovalDate',
             cellClassName: 'whitespace-nowrap',
             label: 'Approval Date', 
-            width: '8.5%', 
+            width: '8%',
             render: (row) => row.tenderApprovalDate === 'Not Required' ? (
                 <span className="text-slate-500 italic font-semibold whitespace-normal">Not Required</span>
             ) : <span className="text-slate-600">{formatShortDate(row.tenderApprovalDate)}</span> 
@@ -486,20 +489,20 @@ export default async function Home({ searchParams }: Props) {
             key: 'acceptanceLetterDate',
             cellClassName: 'whitespace-nowrap',
             label: 'Acceptance Date', 
-            width: '8.5%', 
+            width: '8%',
             render: (row) => <span className="text-slate-600">{formatShortDate(row.acceptanceLetterDate)}</span>  
         },
         { 
             key: 'workOrderDate',
             cellClassName: 'whitespace-nowrap',
             label: 'Work Order Date', 
-            width: '8.5%', 
+            width: '8%',
             render: (row) => <span className="text-slate-600">{formatShortDate(row.workOrderDate)}</span>  
         },
         {
             key: 'status',
             label: 'Status',
-            width: '9%',
+            width: '8%',
             render: (row) => <Badge tone={toneForTenderStatus(row.status)}>{row.status}</Badge>,
         }
     ];
@@ -520,11 +523,11 @@ export default async function Home({ searchParams }: Props) {
                     </div>
                     <div className="w-full">
                         <Suspense fallback={<div className="h-10 bg-slate-200 animate-pulse rounded-md" />}>
-                            <SearchBar placeholder="Type a work name or package name…" />
+                            <SearchBar placeholder="Type a work name, package name, or tender ID…" />
                         </Suspense>
                     </div>
                     <p className="text-xs text-slate-400 font-medium">
-                        Case-insensitive partial match — results appear below in Tenders & Packages and Approved Works tables. Clear the box to hide results.
+                        Case-insensitive partial match on work name, package name, or tender ID — results appear below in Tenders & Packages and Approved Works tables. Clear the box to hide results.
                     </p>
                 </div>
 
@@ -545,7 +548,7 @@ export default async function Home({ searchParams }: Props) {
                                 emptyMessage="No matching tenders or packages found."
                                 exportFilename="Tenders_Search_Results.xlsx"
                                 fixedLayout
-                                minWidth={960}
+                                minWidth={1040}
                             />
                         </div>
 

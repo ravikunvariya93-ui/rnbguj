@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
 export interface IPackage extends Document {
+    packageId?: number;
     packageName: string;
     subDivision?: string;
     workType?: string;
@@ -20,6 +21,7 @@ export interface IPackage extends Document {
 }
 
 const PackageSchema: Schema = new Schema({
+    packageId: { type: Number, unique: true, sparse: true },
     packageName: { type: String, required: true },
     subDivision: { type: String },
     workType: { type: String },

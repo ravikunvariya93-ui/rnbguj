@@ -37,6 +37,7 @@ interface TechnicalSanctionRef {
 
 interface PackageInitialData {
     _id?: string;
+    packageId?: number;
     packageName?: string;
     subDivision?: string;
     workType?: string;
@@ -427,6 +428,15 @@ export default function PackageForm({ initialData = {}, isEditing = false }: Pac
         )}
         <form onSubmit={handleSubmit} className="space-y-8 divide-y divide-gray-200 bg-white p-8 shadow rounded-lg">
             <div className="grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
+
+                {isEditing && initialData.packageId !== undefined && (
+                    <div className="sm:col-span-6">
+                        <label className="block text-sm font-medium text-gray-700"> Package ID </label>
+                        <div className="mt-1 block w-full shadow-sm sm:text-sm border-gray-200 bg-gray-50 rounded-md p-2 border font-semibold text-gray-800">
+                            {initialData.packageId}
+                        </div>
+                    </div>
+                )}
 
                 <div className="sm:col-span-6">
                     <label htmlFor="packageName" className="block text-sm font-medium text-gray-700"> Package Name * </label>

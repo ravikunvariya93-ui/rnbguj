@@ -7,7 +7,7 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import {
     Building2, FileText, Home, CheckCircle, FileSpreadsheet,
     Package, Layers, X, User, LogOut, Users, ClipboardList, TrendingUp, Landmark, BarChart3,
-    Shield, MapPin, ChevronDown, BookOpen, ListTodo, Clock, GraduationCap, Route
+    Shield, MapPin, ChevronDown, BookOpen, ListTodo, Clock, GraduationCap, Route, Activity
 } from 'lucide-react';
 import { ROLE_LABELS } from '@/lib/roles';
 import { MODULES, canAccessModule } from '@/lib/access';
@@ -41,6 +41,8 @@ const MODULE_ICONS: Record<string, typeof Home> = {
     'time-limit-proposals': Clock,
     contractors: User,
     'road-registry': Route,
+    'progress-roads': Route,
+    'progress-buildings': Building2,
     knowledge: GraduationCap,
     reports: BarChart3,
 };
@@ -105,23 +107,28 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
         (Array.isArray(user.modules) && user.modules.length > 0)
     );
 
-    // PB group: F1 + Approved Work + TS
-    const PB_KEYS = ['f1', 'approved-works', 'technical-sanctions'];
+    // PB group: F1 + Road Registry + Approved Work + TS
+    const PB_KEYS = ['f1', 'road-registry', 'approved-works', 'technical-sanctions'];
     // Tender group: Package + Committee + Tender + Agreement + Contractor List
     const TENDER_KEYS = ['packages', 'committee', 'tenders', 'agreements', 'contractors'];
     // Bill group: Bill + Excess Proposal + Time Limit Proposal
     const BILL_KEYS = ['bills', 'excess-proposals', 'time-limit-proposals'];
-    const pbNavigation = filteredNavigation.filter((item) => PB_KEYS.includes(item.moduleKey));
+    // Progress group: Roads + Buildings
+    const PROGRESS_KEYS = ['progress-roads', 'progress-buildings'];
+    const pbNavigation = PB_KEYS.flatMap((key) => filteredNavigation.filter((item) => item.moduleKey === key));
     const tenderNavigation = filteredNavigation.filter((item) => TENDER_KEYS.includes(item.moduleKey));
     const billNavigation = filteredNavigation.filter((item) => BILL_KEYS.includes(item.moduleKey));
-    const restNavigation = filteredNavigation.filter((item) => !PB_KEYS.includes(item.moduleKey) && !TENDER_KEYS.includes(item.moduleKey) && !BILL_KEYS.includes(item.moduleKey));
+    const progressNavigation = PROGRESS_KEYS.flatMap((key) => filteredNavigation.filter((item) => item.moduleKey === key));
+    const restNavigation = filteredNavigation.filter((item) => !PB_KEYS.includes(item.moduleKey) && !TENDER_KEYS.includes(item.moduleKey) && !BILL_KEYS.includes(item.moduleKey) && !PROGRESS_KEYS.includes(item.moduleKey));
     const isPbActive = pbNavigation.some((item) => pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)));
     const isTenderActive = tenderNavigation.some((item) => pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)));
     const isBillActive = billNavigation.some((item) => pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)));
+    const isProgressActive = pathname.startsWith('/progress');
     const isAdminActive = ADMIN_LINKS.some((item) => pathname === item.href || pathname.startsWith(item.href));
     const [pbOpen, setPbOpen] = useState(false);
     const [tenderOpen, setTenderOpen] = useState(false);
     const [billOpen, setBillOpen] = useState(false);
+    const [progressOpen, setProgressOpen] = useState(false);
     const [adminOpen, setAdminOpen] = useState(false);
 
     useEffect(() => {
@@ -135,6 +142,10 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
     useEffect(() => {
         if (isBillActive) setBillOpen(true);
     }, [isBillActive]);
+
+    useEffect(() => {
+        if (isProgressActive) setProgressOpen(true);
+    }, [isProgressActive]);
 
     useEffect(() => {
         if (isAdminActive) setAdminOpen(true);
@@ -284,6 +295,31 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
                                 {billOpen && (
                                     <div className="ml-4 pl-2 border-l border-gray-200 space-y-1">
                                         {billNavigation.map(renderNavItem)}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                        {/* Progress group */}
+                        {progressNavigation.length > 0 && (
+                            <div className="space-y-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setProgressOpen((v) => !v)}
+                                    aria-expanded={progressOpen}
+                                    className={`group flex w-full items-center px-3 py-2 text-sm font-medium rounded-xl transition-all ${isProgressActive
+                                        ? 'bg-emerald-600 text-white shadow-sm font-semibold'
+                                        : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
+                                        }`}
+                                >
+                                    <Activity
+                                        className={`mr-3 flex-shrink-0 h-5 w-5 transition-colors ${isProgressActive ? 'text-white' : 'text-slate-400 group-hover:text-emerald-600'}`}
+                                    />
+                                    <span className="flex-1 text-left">Progress</span>
+                                    <ChevronDown className={`h-4 w-4 transition-transform ${progressOpen ? 'rotate-180' : ''}`} />
+                                </button>
+                                {progressOpen && (
+                                    <div className="ml-4 pl-2 border-l border-gray-200 space-y-1">
+                                        {progressNavigation.map(renderNavItem)}
                                     </div>
                                 )}
                             </div>

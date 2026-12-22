@@ -39,6 +39,7 @@ const INDEXES = {
     { keys: { tsDate: -1 } },
   ],
   packages: [
+    { keys: { packageId: 1 }, options: { unique: true, sparse: true } },
     { keys: { 'works.workName': 1 } },
     { keys: { workType: 1 } },
     { keys: { budgetHead: 1 } },

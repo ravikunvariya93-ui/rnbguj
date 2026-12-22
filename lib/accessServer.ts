@@ -69,6 +69,26 @@ export async function ensureAccessSeeded(): Promise<void> {
     { $addToSet: { modules: 'knowledge' } }
   ).catch(() => null);
 
+  // Additive grant: Progress sub-modules follow the packages module.
+  await Role.updateMany(
+    {
+      $and: [
+        { modules: 'packages' },
+        { modules: { $ne: 'progress-roads' } },
+      ],
+    },
+    { $addToSet: { modules: 'progress-roads' } }
+  ).catch(() => null);
+  await Role.updateMany(
+    {
+      $and: [
+        { modules: 'packages' },
+        { modules: { $ne: 'progress-buildings' } },
+      ],
+    },
+    { $addToSet: { modules: 'progress-buildings' } }
+  ).catch(() => null);
+
   await Role.updateMany(
     {
       $and: [

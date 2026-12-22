@@ -32,6 +32,7 @@ interface PkgWorkEntry {
 }
 interface PkgLean {
     _id: LeanId;
+    packageId?: number;
     subDivision?: string;
     workType?: string;
     works?: PkgWorkEntry[];
@@ -203,7 +204,11 @@ export default async function PackagesListPage({ searchParams }: Props) {
     }
 
     if (params.search) {
-        query.packageName = { $regex: params.search, $options: 'i' };
+        const numericSearch = Number(params.search.trim());
+        query.$or = [
+            { packageName: { $regex: params.search, $options: 'i' } },
+            ...(Number.isInteger(numericSearch) && numericSearch > 0 ? [{ packageId: numericSearch }] : [])
+        ];
     }
 
     const filterLabel = filterLabels.length > 0
@@ -259,8 +264,15 @@ export default async function PackagesListPage({ searchParams }: Props) {
             label: 'Sr. No.', 
             render: (row, index) => skip + index + 1
         },
+        {
+            key: 'packageId',
+            label: 'Package ID',
+            sortable: true,
+            minWidth: '100px',
+            render: (row) => row.packageId ?? '-'
+        },
         { 
-            key: 'packageName', 
+            key: 'packageName',
             label: 'Package Name', 
             sortable: true,
             minWidth: '200px',
@@ -313,7 +325,7 @@ export default async function PackagesListPage({ searchParams }: Props) {
             subtitle={filterLabel}
             addHref="/packages/new"
             addLabel="Add New Package"
-            searchPlaceholder="Search by package name..."
+            searchPlaceholder="Search by package name or ID..."
             filterActive={!!params.filter || !!params.search || !!params.subDivision || !!params.workType || !!params.budgetHead || !!params.dtpConsultant || !!params.hasWorks}
             clearFiltersHref="/packages"
         >

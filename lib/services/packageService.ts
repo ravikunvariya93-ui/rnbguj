@@ -4,6 +4,7 @@ import Tender from '@/models/Tender';
 import Approval from '@/models/Approval';
 import LOA from '@/models/LOA';
 import WorkOrder from '@/models/WorkOrder';
+import { releasePackageId } from './packageSequence';
 
 /**
  * Deep cascade delete for a package and its tender subtree.
@@ -21,5 +22,7 @@ export async function deletePackageCascade(packageId: string) {
     await Approval.deleteMany({ tenderId: tender._id } as never);
     await Tender.findByIdAndDelete(tender._id);
   }
-  return Package.findByIdAndDelete(packageId);
+  const deleted = await Package.findByIdAndDelete(packageId);
+  if (deleted) await releasePackageId(deleted.packageId);
+  return deleted;
 }

@@ -44,6 +44,7 @@ interface ApprovedWorkRef {
 
 interface PackageDoc {
     _id?: string;
+    packageId?: number;
     packageName?: string;
     subDivision?: string;
     workType?: string;
@@ -2151,6 +2152,11 @@ export default function PackageDetailClient({
                         <ArrowLeft className="w-4 h-4" />
                     </Link>
                     <div className="min-w-0">
+                        {pkg.packageId !== undefined && (
+                            <span className="inline-block mb-1 px-3 py-1 rounded-lg bg-white text-emerald-700 text-sm font-extrabold shadow-xs">
+                                Package ID: {pkg.packageId}
+                            </span>
+                        )}
                         <h1 className="text-lg md:text-xl font-extrabold text-white break-words">
                             {pkg.packageName}
                         </h1>
@@ -2196,6 +2202,10 @@ export default function PackageDetailClient({
                                 <div className="overflow-x-auto">
                                     <table className="excel-table">
                                         <tbody>
+                                            <tr>
+                                                <td className="excel-label">Package ID</td>
+                                                <td className="excel-value" colSpan={3}>{pkg.packageId ?? '-'}</td>
+                                            </tr>
                                             <tr>
                                                 <td className="excel-label">Package Name *</td>
                                                 <td className="excel-value" colSpan={3}>
@@ -2572,6 +2582,10 @@ export default function PackageDetailClient({
                                 <div className="overflow-x-auto">
                                     <table className="excel-table">
                                         <tbody>
+                                            <tr>
+                                                <td className="excel-label">Package ID</td>
+                                                <td className="excel-value" colSpan={3}>{pkg.packageId ?? '-'}</td>
+                                            </tr>
                                             <tr>
                                                 <td className="excel-label">Sub-Division</td>
                                                 <td className="excel-value w-[30%]">{displayedSubDivision || '-'}</td>

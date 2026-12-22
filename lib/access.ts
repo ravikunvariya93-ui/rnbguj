@@ -28,6 +28,8 @@ export const MODULES: AccessModule[] = [
   { key: 'time-limit-proposals', label: 'Time Limit Proposal', href: '/time-limit-proposals' },
   { key: 'contractors',         label: 'Contractor List', href: '/contractors' },
   { key: 'road-registry',       label: 'Road Registry',   href: '/road-registry' },
+  { key: 'progress-roads',      label: 'Roads',           href: '/progress/roads' },
+  { key: 'progress-buildings',  label: 'Buildings',       href: '/progress/buildings' },
   { key: 'knowledge',           label: 'Knowledge Center', href: '/knowledge' },
   { key: 'reports',             label: 'Reports',         href: '/reports' },
   { key: 'admin',               label: 'Administration',  href: '/admin/users' },

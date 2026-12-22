@@ -8,6 +8,7 @@ import Package from '@/models/Package';
 import Approval from '@/models/Approval';
 import LOA from '@/models/LOA';
 import WorkOrder from '@/models/WorkOrder';
+import { nextPackageId, resetPackageIdCounter } from '@/lib/services/packageSequence';
 
 // Helper: Convert Excel serial date number to JS Date
 function excelDateToJSDate(serial: string | number | undefined): Date | undefined {
@@ -67,8 +68,10 @@ export async function GET() {
         // Build a map: packageName -> Package _id
         const packageMap = new Map<string, { toString(): string }>();
         const packageDocs = [];
+        await resetPackageIdCounter();
         for (const name of uniquePackageNames) {
             packageDocs.push({
+                packageId: await nextPackageId(),
                 packageName: name,
                 works: [],
                 estimatedAmount: 0,
