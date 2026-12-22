@@ -2146,18 +2146,18 @@ export default function PackageDetailClient({
     return (
         <div className="pkg-detail space-y-5 pb-16">
             {/* Top Toolbar */}
-            <div className="bg-emerald-600 border border-emerald-700 p-4 rounded-2xl shadow-sm text-white">
-                <div className="flex items-center gap-3 min-w-0">
-                    <Link href="/packages" className="p-2 hover:bg-emerald-700 bg-emerald-700/40 text-white rounded-xl transition-all border border-emerald-400/40 shadow-2xs flex-shrink-0 cursor-pointer" title="Back to Packages">
+            <div className="sticky top-0 z-20 max-md:static max-md:-mt-4 md:-mt-6 lg:-mt-8 -mx-4 sm:-mx-6 lg:-mx-8 bg-emerald-600 rounded-b-xl shadow-sm text-white">
+                <div className="flex items-center gap-2.5 min-w-0 px-3 py-1.5 sm:px-4">
+                    <Link href="/packages" className="p-1.5 hover:bg-emerald-700 bg-emerald-700/40 text-white rounded-lg transition-all border border-emerald-400/40 shadow-2xs flex-shrink-0 cursor-pointer" title="Back to Packages">
                         <ArrowLeft className="w-4 h-4" />
                     </Link>
-                    <div className="min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
                         {pkg.packageId !== undefined && (
-                            <span className="inline-block mb-1 px-3 py-1 rounded-lg bg-white text-emerald-700 text-sm font-extrabold shadow-xs">
+                            <span className="inline-block shrink-0 px-2 py-0.5 rounded-md bg-white text-emerald-700 text-xs font-extrabold shadow-xs">
                                 Package ID: {pkg.packageId}
                             </span>
                         )}
-                        <h1 className="text-lg md:text-xl font-extrabold text-white break-words">
+                        <h1 className="text-sm md:text-base font-extrabold text-white break-words">
                             {pkg.packageName}
                         </h1>
                     </div>

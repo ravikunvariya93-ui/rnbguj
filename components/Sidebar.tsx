@@ -188,19 +188,19 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
             {/* Sidebar drawer */}
             <aside className={`fixed inset-y-0 left-0 bg-white border-r border-gray-200 w-64 z-50 transform transition-transform duration-300 ease-in-out md:translate-x-0 ${isOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'} md:flex md:flex-col screen-only`}>
                 {/* Logo Section */}
-                <div className="flex flex-col items-center justify-center h-20 border-b border-gray-200 px-4 relative">
-                    <div className="flex items-center gap-2">
-                        <div className="bg-emerald-600 p-1.5 rounded-xl shadow-sm">
-                            <Building2 className="h-6 w-6 text-white" />
+                <div className="flex items-center justify-center h-10 border-b border-gray-200 px-4 relative whitespace-nowrap">
+                    <div className="flex items-center gap-1.5">
+                        <div className="bg-emerald-600 p-1 rounded-lg shadow-sm">
+                            <Building2 className="h-5 w-5 text-white" />
                         </div>
-                        <span className="font-bold text-lg text-gray-900 leading-tight">Panchayat R&B</span>
+                        <span className="font-bold text-sm text-gray-900 leading-tight">Panchayat R&B</span>
+                        <span className="text-[11px] text-emerald-600 font-semibold">Bhavnagar</span>
                     </div>
-                    <span className="text-xs text-emerald-600 font-semibold mt-1">Bhavnagar</span>
 
                     {/* Close button for mobile */}
                     <button
                         onClick={onClose}
-                        className="absolute right-4 top-4 p-2 text-gray-400 hover:text-gray-500 md:hidden"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-500 md:hidden"
                         aria-label="Close sidebar"
                     >
                         <X className="h-5 w-5" />
