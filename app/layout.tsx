@@ -1,12 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Work_Sans } from "next/font/google";
 import "./globals.css";
 import 'leaflet/dist/leaflet.css';
 import MainLayout from "@/components/MainLayout";
 import AuthProvider from "@/components/AuthProvider";
 import PwaRegistration from "@/components/PwaRegistration";
 
-const inter = Inter({ subsets: ["latin"], display: "swap", preload: true });
+const workSans = Work_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+  variable: "--font-work-sans",
+});
 
 export const metadata: Metadata = {
   title: "Panchayat Road and Building Division, Bhavnagar",
@@ -40,8 +45,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={`${inter.className} bg-slate-50 min-h-screen antialiased`}>
+    <html lang="en" className={workSans.variable}>
+      <body className="font-sans bg-slate-50 min-h-screen antialiased">
         <PwaRegistration />
         <AuthProvider>
           <MainLayout>

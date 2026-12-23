@@ -4,7 +4,7 @@ import path from 'path';
 import { auth } from '@/auth';
 
 const ALLOWED_FOLDERS = new Set(['excess-proposals', 'time-limit-proposals', 'bills', 'tenders', 'packages', 'progress', 'knowledge', 'road-registry']);
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
     try {
@@ -14,10 +14,15 @@ export async function POST(req: NextRequest) {
         }
         const contentLength = Number(req.headers.get('content-length') || 0);
         if (contentLength > MAX_FILE_BYTES + 64 * 1024) {
-            return NextResponse.json({ error: 'File too large. Max 10MB.' }, { status: 400 });
+            return NextResponse.json({ error: 'File too large. Max 50MB.' }, { status: 400 });
         }
 
-        const formData = await req.formData();
+        let formData: FormData;
+        try {
+            formData = await req.formData();
+        } catch {
+            return NextResponse.json({ error: 'Could not parse upload body. File may exceed the 50MB limit.' }, { status: 413 });
+        }
         const file = formData.get('file') as File | null;
         const requestedFolder = ((formData.get('folder') as string) || 'excess-proposals').replace(/[^a-zA-Z0-9-]/g, '');
         const subfolder = ALLOWED_FOLDERS.has(requestedFolder) ? requestedFolder : 'excess-proposals';
@@ -27,7 +32,7 @@ export async function POST(req: NextRequest) {
         }
 
         if (file.size > MAX_FILE_BYTES) {
-            return NextResponse.json({ error: 'File too large. Max 10MB.' }, { status: 400 });
+            return NextResponse.json({ error: 'File too large. Max 50MB.' }, { status: 400 });
         }
 
         // Validate by extension. Browsers report inconsistent MIME types for

@@ -11,6 +11,9 @@ const nextConfig = {
     optimizePackageImports: ['lucide-react'],
     // Allow client router cache to serve navigations instantly.
     staleTimes: { dynamic: 30, static: 180 },
+    // Middleware truncates multipart bodies above 10MB by default, which breaks
+    // req.formData() in /api/upload for larger proposal PDFs.
+    middlewareClientMaxBodySize: '50mb',
   },
   async headers() {
     return [

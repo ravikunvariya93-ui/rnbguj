@@ -7,7 +7,7 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import {
     Building2, FileText, Home, CheckCircle, FileSpreadsheet,
     Package, Layers, X, User, LogOut, Users, ClipboardList, TrendingUp, Landmark, BarChart3,
-    Shield, MapPin, ChevronDown, BookOpen, ListTodo, Clock, GraduationCap, Route, Activity
+    Shield, MapPin, ChevronRight, BookOpen, ListTodo, Clock, GraduationCap, Route, Activity
 } from 'lucide-react';
 import { ROLE_LABELS } from '@/lib/roles';
 import { MODULES, canAccessModule } from '@/lib/access';
@@ -24,6 +24,21 @@ interface SessionUser {
     modules?: string[];
     name?: string;
     username?: string;
+}
+
+interface NavItem {
+    name: string;
+    href: string;
+    icon: typeof Home;
+    moduleKey?: string;
+}
+
+interface MenuGroup {
+    id: string;
+    label: string;
+    icon: typeof Home;
+    items: NavItem[];
+    isActive: boolean;
 }
 
 const MODULE_ICONS: Record<string, typeof Home> = {
@@ -47,11 +62,13 @@ const MODULE_ICONS: Record<string, typeof Home> = {
     reports: BarChart3,
 };
 
-const ADMIN_LINKS = [
+const ADMIN_LINKS: NavItem[] = [
     { name: 'User Management', href: '/admin/users', icon: Users },
     { name: 'Roles', href: '/admin/roles', icon: Shield },
     { name: 'Jurisdictions', href: '/admin/jurisdictions', icon: MapPin },
 ];
+
+const isDesktopViewport = () => typeof window !== 'undefined' && window.innerWidth >= 768;
 
 export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
     const pathname = usePathname();
@@ -107,6 +124,9 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
         (Array.isArray(user.modules) && user.modules.length > 0)
     );
 
+    const isPathActive = (href: string) =>
+        pathname === href || (href !== '/' && pathname.startsWith(href));
+
     // PB group: F1 + Road Registry + Approved Work + TS
     const PB_KEYS = ['f1', 'road-registry', 'approved-works', 'technical-sanctions'];
     // Tender group: Package + Committee + Tender + Agreement + Contractor List
@@ -120,47 +140,59 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
     const billNavigation = filteredNavigation.filter((item) => BILL_KEYS.includes(item.moduleKey));
     const progressNavigation = PROGRESS_KEYS.flatMap((key) => filteredNavigation.filter((item) => item.moduleKey === key));
     const restNavigation = filteredNavigation.filter((item) => !PB_KEYS.includes(item.moduleKey) && !TENDER_KEYS.includes(item.moduleKey) && !BILL_KEYS.includes(item.moduleKey) && !PROGRESS_KEYS.includes(item.moduleKey));
-    const isPbActive = pbNavigation.some((item) => pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)));
-    const isTenderActive = tenderNavigation.some((item) => pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)));
-    const isBillActive = billNavigation.some((item) => pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)));
-    const isProgressActive = pathname.startsWith('/progress');
-    const isAdminActive = ADMIN_LINKS.some((item) => pathname === item.href || pathname.startsWith(item.href));
-    const [pbOpen, setPbOpen] = useState(false);
-    const [tenderOpen, setTenderOpen] = useState(false);
-    const [billOpen, setBillOpen] = useState(false);
-    const [progressOpen, setProgressOpen] = useState(false);
-    const [adminOpen, setAdminOpen] = useState(false);
+    const groupItemsActive = (items: NavItem[]) => items.some((item) => isPathActive(item.href));
 
-    useEffect(() => {
-        if (isPbActive) setPbOpen(true);
-    }, [isPbActive]);
+    const menuGroups: MenuGroup[] = [];
+    if (pbNavigation.length > 0) {
+        menuGroups.push({ id: 'pb', label: 'PB', icon: BookOpen, items: pbNavigation, isActive: groupItemsActive(pbNavigation) });
+    }
+    if (tenderNavigation.length > 0) {
+        menuGroups.push({ id: 'tender', label: 'Tender', icon: FileText, items: tenderNavigation, isActive: groupItemsActive(tenderNavigation) });
+    }
+    if (billNavigation.length > 0) {
+        menuGroups.push({ id: 'bill', label: 'Bill', icon: FileSpreadsheet, items: billNavigation, isActive: groupItemsActive(billNavigation) });
+    }
+    if (progressNavigation.length > 0) {
+        menuGroups.push({ id: 'progress', label: 'Progress', icon: Activity, items: progressNavigation, isActive: groupItemsActive(progressNavigation) });
+    }
+    if (showAdmin) {
+        menuGroups.push({ id: 'admin', label: 'Admin', icon: Shield, items: ADMIN_LINKS, isActive: groupItemsActive(ADMIN_LINKS) });
+    }
 
-    useEffect(() => {
-        if (isTenderActive) setTenderOpen(true);
-    }, [isTenderActive]);
+    const [activeMenu, setActiveMenu] = useState<{ id: string; top: number } | null>(null);
+    const activeGroup = menuGroups.find((g) => g.id === activeMenu?.id) || null;
 
+    useEffect(() => { setActiveMenu(null); }, [pathname]);
+    useEffect(() => { if (isOpen === false) setActiveMenu(null); }, [isOpen]);
     useEffect(() => {
-        if (isBillActive) setBillOpen(true);
-    }, [isBillActive]);
-
-    useEffect(() => {
-        if (isProgressActive) setProgressOpen(true);
-    }, [isProgressActive]);
-
-    useEffect(() => {
-        if (isAdminActive) setAdminOpen(true);
-    }, [isAdminActive]);
+        if (!activeMenu) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setActiveMenu(null);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [activeMenu]);
 
     // Human-readable role label for sidebar footer
     const roleLabel = user?.roleLabel || (user?.role ? (ROLE_LABELS[user.role] || user.role) : 'No Role');
 
-    const renderNavItem = (item: { name: string; href: string; icon: typeof Home }) => {
-        const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+    const closeMenu = () => {
+        setActiveMenu(null);
+        onClose?.();
+    };
+
+    const openMenu = (id: string, el: HTMLElement) => {
+        const top = Math.max(8, Math.min(el.getBoundingClientRect().top - 6, window.innerHeight - 260));
+        setActiveMenu({ id, top });
+    };
+
+    const renderNavItem = (item: NavItem) => {
+        const isActive = isPathActive(item.href);
         return (
             <Link
                 key={item.name}
                 href={item.href}
-                onClick={onClose}
+                onClick={closeMenu}
                 className={`group flex items-center px-3 py-2 text-sm font-medium rounded-xl transition-all ${isActive
                     ? 'bg-emerald-600 text-white shadow-sm font-semibold'
                     : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
@@ -175,13 +207,53 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
         );
     };
 
+    const renderGroupButton = (group: MenuGroup) => {
+        const isOpenMenu = activeMenu?.id === group.id;
+        return (
+            <button
+                key={group.id}
+                type="button"
+                onClick={(e) => {
+                    if (isOpenMenu) setActiveMenu(null);
+                    else openMenu(group.id, e.currentTarget);
+                }}
+                onMouseEnter={(e) => { if (isDesktopViewport()) openMenu(group.id, e.currentTarget); }}
+                aria-expanded={isOpenMenu}
+                aria-haspopup="true"
+                className={`group flex w-full items-center px-3 py-2 text-sm font-medium rounded-xl transition-all ${isOpenMenu
+                    ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 font-semibold'
+                    : group.isActive
+                        ? 'bg-emerald-600 text-white shadow-sm font-semibold'
+                        : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
+                    }`}
+            >
+                <group.icon
+                    className={`mr-3 flex-shrink-0 h-5 w-5 transition-colors ${isOpenMenu
+                        ? 'text-emerald-600'
+                        : group.isActive ? 'text-white' : 'text-slate-400 group-hover:text-emerald-600'
+                        }`}
+                />
+                <span className="flex-1 text-left">{group.label}</span>
+                <ChevronRight className={`h-4 w-4 transition-transform ${isOpenMenu ? 'rotate-90' : ''}`} />
+            </button>
+        );
+    };
+
     return (
         <>
             {/* Backdrop for mobile */}
             {isOpen && (
                 <div
                     className="fixed inset-0 bg-black bg-opacity-50 z-40 md:hidden transition-opacity duration-300 screen-only"
-                    onClick={onClose}
+                    onClick={closeMenu}
+                />
+            )}
+
+            {/* Click-away layer for the desktop submenu */}
+            {activeMenu && (
+                <div
+                    className="fixed inset-0 z-40 hidden md:block"
+                    onClick={() => setActiveMenu(null)}
                 />
             )}
 
@@ -199,7 +271,7 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
 
                     {/* Close button for mobile */}
                     <button
-                        onClick={onClose}
+                        onClick={closeMenu}
                         className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-500 md:hidden"
                         aria-label="Close sidebar"
                     >
@@ -209,7 +281,7 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
 
                 {/* Navigation Links */}
                 <div className="flex-1 flex flex-col overflow-y-auto pt-5 pb-4">
-                    <nav className="mt-5 flex-1 px-4 space-y-1">
+                    <nav className="mt-5 flex-1 px-4 space-y-1" aria-label="Main navigation">
                         {user && !hasSessionIdentity ? (
                             <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm">
                                 <p className="font-bold text-amber-800">Session outdated</p>
@@ -223,161 +295,25 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
                             </div>
                         ) : (
                             <>
-                        {restNavigation.filter((item) => item.href === '/').map(renderNavItem)}
-                        {/* PB group */}
-                        {pbNavigation.length > 0 && (
-                            <div className="space-y-1">
-                                <button
-                                    type="button"
-                                    onClick={() => setPbOpen((v) => !v)}
-                                    aria-expanded={pbOpen}
-                                    className={`group flex w-full items-center px-3 py-2 text-sm font-medium rounded-xl transition-all ${isPbActive
-                                        ? 'bg-emerald-600 text-white shadow-sm font-semibold'
-                                        : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
-                                        }`}
-                                >
-                                    <BookOpen
-                                        className={`mr-3 flex-shrink-0 h-5 w-5 transition-colors ${isPbActive ? 'text-white' : 'text-slate-400 group-hover:text-emerald-600'}`}
-                                    />
-                                    <span className="flex-1 text-left">PB</span>
-                                    <ChevronDown className={`h-4 w-4 transition-transform ${pbOpen ? 'rotate-180' : ''}`} />
-                                </button>
-                                {pbOpen && (
-                                    <div className="ml-4 pl-2 border-l border-gray-200 space-y-1">
-                                        {pbNavigation.map(renderNavItem)}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                        {/* Tender group */}
-                        {tenderNavigation.length > 0 && (
-                            <div className="space-y-1">
-                                <button
-                                    type="button"
-                                    onClick={() => setTenderOpen((v) => !v)}
-                                    aria-expanded={tenderOpen}
-                                    className={`group flex w-full items-center px-3 py-2 text-sm font-medium rounded-xl transition-all ${isTenderActive
-                                        ? 'bg-emerald-600 text-white shadow-sm font-semibold'
-                                        : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
-                                        }`}
-                                >
-                                    <FileText
-                                        className={`mr-3 flex-shrink-0 h-5 w-5 transition-colors ${isTenderActive ? 'text-white' : 'text-slate-400 group-hover:text-emerald-600'}`}
-                                    />
-                                    <span className="flex-1 text-left">Tender</span>
-                                    <ChevronDown className={`h-4 w-4 transition-transform ${tenderOpen ? 'rotate-180' : ''}`} />
-                                </button>
-                                {tenderOpen && (
-                                    <div className="ml-4 pl-2 border-l border-gray-200 space-y-1">
-                                        {tenderNavigation.map(renderNavItem)}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                        {/* Bill group */}
-                        {billNavigation.length > 0 && (
-                            <div className="space-y-1">
-                                <button
-                                    type="button"
-                                    onClick={() => setBillOpen((v) => !v)}
-                                    aria-expanded={billOpen}
-                                    className={`group flex w-full items-center px-3 py-2 text-sm font-medium rounded-xl transition-all ${isBillActive
-                                        ? 'bg-emerald-600 text-white shadow-sm font-semibold'
-                                        : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
-                                        }`}
-                                >
-                                    <FileText
-                                        className={`mr-3 flex-shrink-0 h-5 w-5 transition-colors ${isBillActive ? 'text-white' : 'text-slate-400 group-hover:text-emerald-600'}`}
-                                    />
-                                    <span className="flex-1 text-left">Bill</span>
-                                    <ChevronDown className={`h-4 w-4 transition-transform ${billOpen ? 'rotate-180' : ''}`} />
-                                </button>
-                                {billOpen && (
-                                    <div className="ml-4 pl-2 border-l border-gray-200 space-y-1">
-                                        {billNavigation.map(renderNavItem)}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                        {/* Progress group */}
-                        {progressNavigation.length > 0 && (
-                            <div className="space-y-1">
-                                <button
-                                    type="button"
-                                    onClick={() => setProgressOpen((v) => !v)}
-                                    aria-expanded={progressOpen}
-                                    className={`group flex w-full items-center px-3 py-2 text-sm font-medium rounded-xl transition-all ${isProgressActive
-                                        ? 'bg-emerald-600 text-white shadow-sm font-semibold'
-                                        : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
-                                        }`}
-                                >
-                                    <Activity
-                                        className={`mr-3 flex-shrink-0 h-5 w-5 transition-colors ${isProgressActive ? 'text-white' : 'text-slate-400 group-hover:text-emerald-600'}`}
-                                    />
-                                    <span className="flex-1 text-left">Progress</span>
-                                    <ChevronDown className={`h-4 w-4 transition-transform ${progressOpen ? 'rotate-180' : ''}`} />
-                                </button>
-                                {progressOpen && (
-                                    <div className="ml-4 pl-2 border-l border-gray-200 space-y-1">
-                                        {progressNavigation.map(renderNavItem)}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                        {restNavigation.filter((item) => item.href !== '/' && item.moduleKey !== 'tasks').map(renderNavItem)}
+                                {restNavigation.filter((item) => item.href === '/').map(renderNavItem)}
+                                {menuGroups.filter((g) => g.id !== 'admin').map(renderGroupButton)}
+                                {restNavigation.filter((item) => item.href !== '/' && item.moduleKey !== 'tasks').map(renderNavItem)}
                             </>
                         )}
                     </nav>
                     {/* Admin group */}
                     {showAdmin && (
                         <div className="mt-6 px-4 space-y-1">
-                            <button
-                                type="button"
-                                onClick={() => setAdminOpen((v) => !v)}
-                                aria-expanded={adminOpen}
-                                className={`group flex w-full items-center px-3 py-2 text-sm font-medium rounded-xl transition-all ${isAdminActive
-                                    ? 'bg-emerald-600 text-white shadow-sm font-semibold'
-                                    : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
-                                    }`}
-                            >
-                                <Shield
-                                    className={`mr-3 flex-shrink-0 h-5 w-5 transition-colors ${isAdminActive ? 'text-white' : 'text-slate-400 group-hover:text-emerald-600'}`}
-                                />
-                                <span className="flex-1 text-left">Admin</span>
-                                <ChevronDown className={`h-4 w-4 transition-transform ${adminOpen ? 'rotate-180' : ''}`} />
-                            </button>
-                            {adminOpen && (
-                                <div className="ml-4 pl-2 border-l border-gray-200 space-y-1">
-                                    {ADMIN_LINKS.map((item) => {
-                                        const isActive = pathname === item.href || pathname.startsWith(item.href);
-                                        return (
-                                            <Link
-                                                key={item.name}
-                                                href={item.href}
-                                                onClick={onClose}
-                                                className={`group flex items-center px-3 py-2 text-sm font-medium rounded-xl transition-all ${isActive
-                                                    ? 'bg-emerald-600 text-white shadow-sm font-semibold'
-                                                    : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
-                                                    }`}
-                                            >
-                                                <item.icon
-                                                    className={`mr-3 flex-shrink-0 h-5 w-5 transition-colors ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-emerald-600'
-                                                        }`}
-                                                />
-                                                {item.name}
-                                            </Link>
-                                        );
-                                    })}
-                                </div>
-                            )}
+                            {menuGroups.filter((g) => g.id === 'admin').map(renderGroupButton)}
                         </div>
                     )}
                 </div>
 
                 {/* User Profile / Footer */}
                 <div className="flex-shrink-0 flex flex-col border-t border-gray-200 p-4 space-y-2">
-                    <Link 
+                    <Link
                         href="/profile"
+                        onClick={onClose}
                         className={`flex items-center gap-3 p-2 rounded-xl transition-colors ${
                             pathname === '/profile' ? 'bg-emerald-50 text-emerald-800' : 'text-slate-700 hover:bg-emerald-50'
                         }`}
@@ -399,6 +335,44 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
                     </button>
                 </div>
             </aside>
+
+            {/* Simple hover submenu list */}
+            {activeGroup && (
+                <div
+                    style={{ top: activeMenu?.top ?? 0 }}
+                    onMouseLeave={() => { if (isDesktopViewport()) setActiveMenu(null); }}
+                    className="fixed left-0 w-64 bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1.5 overflow-y-auto max-h-[calc(100vh-2rem)] md:left-64 md:w-56 screen-only"
+                >
+                    <div className="flex items-center justify-between px-3 py-1 md:hidden">
+                        <span className="text-xs font-bold text-slate-700">{activeGroup.label}</span>
+                        <button
+                            type="button"
+                            onClick={() => setActiveMenu(null)}
+                            className="p-1 text-slate-400"
+                            aria-label="Close submenu"
+                        >
+                            <X className="h-4 w-4" />
+                        </button>
+                    </div>
+                    {activeGroup.items.map((item) => {
+                        const isActive = isPathActive(item.href);
+                        return (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                onClick={closeMenu}
+                                className={`flex items-center mx-1.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${isActive
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
+                                    }`}
+                            >
+                                <item.icon className={`mr-2.5 flex-shrink-0 h-4 w-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                                {item.name}
+                            </Link>
+                        );
+                    })}
+                </div>
+            )}
         </>
     );
-})
+});

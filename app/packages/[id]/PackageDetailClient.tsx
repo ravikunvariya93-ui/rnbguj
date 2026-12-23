@@ -1996,6 +1996,7 @@ export default function PackageDetailClient({
 
     const handleTimeLimitPdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
+        e.target.value = '';
         if (!file) return;
 
         setUploadingTimeLimitPdf(true);
@@ -5285,7 +5286,10 @@ export default function PackageDetailClient({
                                             </div>
                                         </div>
                                     ) : (
-                                        <label className="cursor-pointer flex flex-col items-center justify-center py-2">
+                                        <label
+                                            htmlFor="time-limit-proposal-pdf-input"
+                                            className="cursor-pointer flex flex-col items-center justify-center py-2"
+                                        >
                                             {uploadingTimeLimitPdf ? (
                                                 <Loader2 className="w-6 h-6 text-emerald-600 animate-spin mb-1" />
                                             ) : (
@@ -5296,11 +5300,12 @@ export default function PackageDetailClient({
                                             </span>
                                             <span className="text-[10px] text-slate-400 mt-0.5">Accepts .pdf files</span>
                                             <input
+                                                id="time-limit-proposal-pdf-input"
                                                 type="file"
                                                 accept=".pdf"
                                                 onChange={handleTimeLimitPdfUpload}
                                                 disabled={uploadingTimeLimitPdf}
-                                                className="hidden"
+                                                className="sr-only"
                                             />
                                         </label>
                                     )}
