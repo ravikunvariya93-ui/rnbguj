@@ -7,6 +7,9 @@ import { formatShortDate } from '@/lib/dateUtils';
 import Package from '@/models/Package';
 import ApprovedWork from '@/models/ApprovedWork';
 import ProgressEntry from '@/models/ProgressEntry';
+import Tender from '@/models/Tender';
+import LOA from '@/models/LOA';
+import WorkOrder from '@/models/WorkOrder';
 import ProgressUpdateButton from '@/components/ProgressUpdateButton';
 import { AccessDenied } from '../ProgressCards';
 
@@ -71,7 +74,29 @@ export default async function ProgressBuildingsPage({ searchParams }: Props) {
         .lean();
     const entries = JSON.parse(JSON.stringify(rawEntries)) as EntryRow[];
 
-    const allItems: PackageProgressItem[] = pkgs.map((p) => {
+    // Only packages whose Work Order has been issued (active tender → LOA → WorkOrder,
+    // excluding notRequired work orders).
+    const rawTenders = await Tender.find({
+        packageId: { $in: pkgs.map((p) => p._id) },
+        cancelled: { $ne: true },
+    } as unknown as Parameters<typeof Tender.find>[0]).select('_id packageId').lean();
+    const rawLoas = await LOA.find({ tenderId: { $in: rawTenders.map((t) => t._id) } })
+        .select('_id tenderId').lean();
+    const rawWorkOrders = await WorkOrder.find({
+        loaId: { $in: rawLoas.map((l) => l._id) },
+        notRequired: { $ne: true },
+    }).select('loaId').lean();
+    const loaByTender = new Map(rawLoas.map((l) => [String(l.tenderId), String(l._id)]));
+    const issuedWorkOrderLoaIds = new Set(rawWorkOrders.map((w) => String(w.loaId)));
+    const workOrderPackageIds = new Set(
+        rawTenders
+            .filter((t) => issuedWorkOrderLoaIds.has(loaByTender.get(String(t._id)) || ''))
+            .map((t) => String(t.packageId))
+    );
+
+    const allItems: PackageProgressItem[] = pkgs
+        .filter((p) => workOrderPackageIds.has(String(p._id)))
+        .map((p) => {
         const pe = entries.filter((e) => String(e.packageId) === String(p._id));
         const completed = pe.some((e) => Number(e.physicalPercent) >= 100);
         return {

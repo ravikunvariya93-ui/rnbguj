@@ -17,6 +17,9 @@ import ProgressSection from '@/components/ProgressSection';
 const blobViewUrl = (url?: string) =>
     url && url.startsWith('http') ? `/api/blob?url=${encodeURIComponent(url)}` : url || '#';
 
+const PACKAGE_TABS = ['Package', 'DTP', 'Tender', 'Approval', 'LOA', 'Work Order', 'Progress', 'BOQ', 'Bills', 'Proposals', 'Refund'] as const;
+type PackageTab = (typeof PACKAGE_TABS)[number];
+
 interface PkgWorkEntry {
     workId?: string | { _id?: string; workName?: string; tsAmount?: number | string } | null;
     workName?: string;
@@ -495,6 +498,7 @@ export default function PackageDetailClient({
 
     // Active edit section
     const [editingSection, setEditingSection] = useState<SectionType | null>(null);
+    const [activeTab, setActiveTab] = useState<PackageTab>('Package');
     const [loading, setLoading] = useState(false);
 
     // Toast notification state
@@ -2180,13 +2184,32 @@ export default function PackageDetailClient({
                 </div>
             )}
 
-            {/* STACKED SECTION CARDS */}
+            {/* Section tabs */}
+            <div className="flex gap-1.5 overflow-x-auto border-b border-slate-200 mb-4 screen-only" role="tablist">
+                {PACKAGE_TABS.map((tab) => (
+                    <button
+                        key={tab}
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === tab}
+                        onClick={() => setActiveTab(tab)}
+                        className={`shrink-0 px-3.5 py-2 text-xs font-bold rounded-t-xl border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                            activeTab === tab
+                                ? 'border-emerald-600 text-emerald-800 bg-emerald-50'
+                                : 'border-transparent text-slate-500 hover:text-emerald-700 hover:bg-slate-50'
+                        }`}
+                    >
+                        {tab}
+                    </button>
+                ))}
+            </div>
+
+            {/* TAB CONTENT */}
             <div className="space-y-5">
 
-                {/* ROW 1: Package Identification & Works and DTP Approval Details Side by Side (Equal Height) */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-                    {/* 1. Package Identification & Works */}
-                    <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden hover:shadow-md transition-all flex flex-col h-full">
+                {/* 1. Package Identification & Works */}
+                {activeTab === 'Package' && (
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden hover:shadow-md transition-all">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                         <h3 className="font-bold text-slate-800">Package Identification & Works</h3>
                         {editingSection !== 'package' && (
@@ -2690,9 +2713,11 @@ export default function PackageDetailClient({
                         )}
                     </div>
                 </div>
-                
-                    {/* 2. DTP Approval Section */}
-                    <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
+                )}
+
+                {/* 2. DTP Approval Section */}
+                {activeTab === 'DTP' && (
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
                         <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                                 <h3 className="font-bold text-slate-800">DTP Approval Details</h3>
@@ -2820,16 +2845,14 @@ export default function PackageDetailClient({
                             )}
                         </div>
                     </div>
+                )}
 
-                </div>
-
-                {/* ROW 2: Tender Details beside Tender Approval above LOA */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-                    {/* 3. Tender Section */}
-                    <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
-                        <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                                <h3 className="font-bold text-slate-800">Tender Details</h3>
+                {/* 3. Tender Section */}
+                {activeTab === 'Tender' && (
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
+                    <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                            <h3 className="font-bold text-slate-800">Tender Details</h3>
                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                     tender ? (tender.cancelled ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800') : 'bg-amber-100 text-amber-800'
                                 }`}>
@@ -3185,9 +3208,11 @@ export default function PackageDetailClient({
                         </div>
                     </div>
 
-                    <div className="flex flex-col gap-5">
-                    {/* 4. Tender Approval Section */}
-                    <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col">
+                )}
+
+                {/* 4. Tender Approval Section */}
+                {activeTab === 'Approval' && (
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
                         <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                                 <h3 className="font-bold text-slate-800">Tender Approval</h3>
@@ -3306,8 +3331,11 @@ export default function PackageDetailClient({
                         </div>
                     </div>
 
-                    {/* 5. LOA Issued Section */}
-                    <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col">
+                )}
+
+                {/* 5. LOA Issued Section */}
+                {activeTab === 'LOA' && (
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
                         <div className="px-3 py-2 sm:px-4 sm:py-2.5 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                                 <h3 className="font-bold text-slate-800">Letter of Acceptance (LOA)</h3>
@@ -3462,13 +3490,11 @@ export default function PackageDetailClient({
                             )}
                         </div>
                     </div>
-                    </div>
-                </div>
+                )}
 
-                {/* ROW 3: Work Order and Progress Side by Side (Equal Height) */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
                 {/* 6. Work Order Section */}
-                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
+                {activeTab === 'Work Order' && (
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                                 <h3 className="font-bold text-slate-800">Work Order</h3>
@@ -3767,8 +3793,11 @@ export default function PackageDetailClient({
                     </div>
                 </div>
 
+                )}
+
                 {/* 6B. Progress */}
-                <div className="bg-white border-2 border-slate-200 rounded-2xl shadow-xs overflow-hidden flex flex-col h-full">
+                {activeTab === 'Progress' && (
+                <div className="bg-white border-2 border-slate-200 rounded-2xl shadow-xs overflow-hidden">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <h3 className="font-bold text-slate-800">Progress</h3>
                         <span className="text-[11px] font-semibold text-slate-400">Status updates &amp; photo history</span>
@@ -3784,12 +3813,11 @@ export default function PackageDetailClient({
                         />
                     </div>
                 </div>
-                </div>
+                )}
 
-                {/* ROW 4: Bill of Quantities (BOQ) and Billing & Audit Memo Side by Side (Equal Height) */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
                 {/* Bill of Quantities (BOQ) Section */}
-                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
+                {activeTab === 'BOQ' && (
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
                             <h3 className="font-bold text-slate-800">Bill of Quantities (BOQ)</h3>
@@ -4049,8 +4077,11 @@ export default function PackageDetailClient({
                     </div>
                 </div>
 
+                )}
+
                 {/* 7. Billing & Financials Section */}
-                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
+                {activeTab === 'Bills' && (
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                             <h3 className="font-bold text-slate-800">Billing & Audit Memo</h3>
@@ -4212,9 +4243,9 @@ export default function PackageDetailClient({
                         )}
                     </div>
                 </div>
-                </div>
+                )}
 
-                {/* ROW 5: Excess Proposal and Time Limit Proposal Side by Side (Equal Height) */}
+                {activeTab === 'Proposals' && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
                 {/* 8. Excess Proposal Section */}
                 <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
@@ -4449,9 +4480,12 @@ export default function PackageDetailClient({
                         )}
                     </div>
                 </div>
+
                 </div>
+                )}
 
                 {/* 9. Deposit Refund Section */}
+                {activeTab === 'Refund' && (
                 <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
@@ -4722,6 +4756,7 @@ export default function PackageDetailClient({
                         )}
                     </div>
                 </div>
+                )}
 
             </div>
 
