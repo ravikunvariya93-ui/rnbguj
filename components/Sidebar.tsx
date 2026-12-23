@@ -173,6 +173,12 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [activeMenu]);
 
+    // ICDS users are restricted to /progress/buildings only — hide all other nav links.
+    const isIcdsOnly = useMemo(() => {
+        const roles = [user?.role, ...(Array.isArray(user?.roles) ? user.roles : [])].filter(Boolean);
+        return roles.includes('ICDS') && !roles.includes('ADMIN');
+    }, [user?.role, user?.roles]);
+
     // Human-readable role label for sidebar footer
     const roleLabel = user?.roleLabel || (user?.role ? (ROLE_LABELS[user.role] || user.role) : 'No Role');
 
@@ -282,7 +288,7 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
                 {/* Navigation Links */}
                 <div className="flex-1 flex flex-col overflow-y-auto pt-5 pb-4">
                     <nav className="mt-5 flex-1 px-4 space-y-1" aria-label="Main navigation">
-                        {user && !hasSessionIdentity ? (
+                        {isIcdsOnly ? null : user && !hasSessionIdentity ? (
                             <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm">
                                 <p className="font-bold text-amber-800">Session outdated</p>
                                 <p className="text-amber-700 mt-1">Your login predates the latest access update, so no menu can be shown.</p>
@@ -302,7 +308,7 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
                         )}
                     </nav>
                     {/* Admin group */}
-                    {showAdmin && (
+                    {showAdmin && !isIcdsOnly && (
                         <div className="mt-6 px-4 space-y-1">
                             {menuGroups.filter((g) => g.id === 'admin').map(renderGroupButton)}
                         </div>
@@ -311,6 +317,7 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
 
                 {/* User Profile / Footer */}
                 <div className="flex-shrink-0 flex flex-col border-t border-gray-200 p-4 space-y-2">
+                    {!isIcdsOnly && (
                     <Link
                         href="/profile"
                         onClick={onClose}
@@ -326,6 +333,7 @@ export default memo(function Sidebar({ isOpen, onClose }: SidebarProps) {
                             <p className="text-[10px] font-semibold text-emerald-700 uppercase tracking-wider truncate">{roleLabel}</p>
                         </div>
                     </Link>
+                    )}
                     <button
                         onClick={() => signOut({ callbackUrl: '/login' })}
                         className="flex items-center gap-3 p-2 w-full text-red-600 hover:bg-red-50 rounded-lg transition-colors text-sm font-semibold"

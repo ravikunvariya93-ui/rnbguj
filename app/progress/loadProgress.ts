@@ -103,7 +103,7 @@ export async function loadProgressData(
         const work = workTypeByName.get(normalizeName(entry.workName));
         const workType = work?.workType || pkg?.workType || '';
         const buildingType = work?.buildingType || pkg?.buildingType || '';
-        const isBuilding = /^build/i.test(workType) || !!work?.buildingType;
+        const isBuilding = /^build/i.test(workType) || !!work?.buildingType || !!pkg?.buildingType;
         (isBuilding ? allBuildings : allRoads).push({ entry, pkg, workType, buildingType });
     }
 

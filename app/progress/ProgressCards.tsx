@@ -3,6 +3,9 @@ import { formatShortDate } from '@/lib/dateUtils';
 import { ROLE_LABELS } from '@/lib/roles';
 import type { ClassifiedEntry } from './loadProgress';
 
+const blobViewUrl = (url?: string) =>
+    url && url.startsWith('http') ? `/api/blob?url=${encodeURIComponent(url)}` : url || '#';
+
 export function AccessDenied({ moduleName }: { moduleName: string }) {
     return (
         <div className="bg-white p-8 shadow-sm rounded-xl border border-slate-100 text-center">
@@ -61,14 +64,14 @@ export function EntryCard({ item }: { item: ClassifiedEntry }) {
                     {e.photos.map((photo, idx) => (
                         <a
                             key={idx}
-                            href={photo.url}
+                            href={blobViewUrl(photo.url)}
                             target="_blank"
                             rel="noopener noreferrer"
                             title={photo.fileName || 'Site photo'}
                             className="block w-16 h-16 rounded-lg overflow-hidden border border-slate-200"
                         >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={photo.url} alt={photo.fileName || 'Site photo'} className="w-full h-full object-cover" />
+                            <img src={blobViewUrl(photo.url)} alt={photo.fileName || 'Site photo'} className="w-full h-full object-cover" />
                         </a>
                     ))}
                 </div>

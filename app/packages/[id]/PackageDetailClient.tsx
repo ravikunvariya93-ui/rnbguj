@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { 
@@ -14,11 +13,6 @@ import { parseDateStr, formatDate, formatDateForInput, formatShortDate } from '@
 import SearchableSelect from '@/components/SearchableSelect';
 import BillForm from '@/components/BillForm';
 import ProgressSection from '@/components/ProgressSection';
-
-const WorksMap = dynamic(() => import('@/components/WorksMap'), {
-    ssr: false,
-    loading: () => <p className="text-sm text-slate-400 italic px-1 py-4 text-center">Loading map…</p>,
-});
 
 const blobViewUrl = (url?: string) =>
     url && url.startsWith('http') ? `/api/blob?url=${encodeURIComponent(url)}` : url || '#';
@@ -558,6 +552,8 @@ export default function PackageDetailClient({
         }
         return '';
     }, [pkg, findApprovedWork]);
+
+    const isBuildingWork = /^build/i.test(displayedWorkType || '') || !!pkg.buildingType;
 
     // Form states
     const [pkgForm, setPkgForm] = useState<PkgFormState>({});
@@ -2187,8 +2183,10 @@ export default function PackageDetailClient({
             {/* STACKED SECTION CARDS */}
             <div className="space-y-5">
 
-                {/* 1. Package Overview Card (Full Width) */}
-                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden hover:shadow-md transition-all">
+                {/* ROW 1: Package Identification & Works and DTP Approval Details Side by Side (Equal Height) */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+                    {/* 1. Package Identification & Works */}
+                    <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden hover:shadow-md transition-all flex flex-col h-full">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                         <h3 className="font-bold text-slate-800">Package Identification & Works</h3>
                         {editingSection !== 'package' && (
@@ -2693,24 +2691,6 @@ export default function PackageDetailClient({
                     </div>
                 </div>
                 
-                {/* 1B. Assigned Works Map */}
-                <div className="bg-white border-2 border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-                    <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="font-bold text-slate-800">Assigned Works on Map</h3>
-                        <span className="text-[11px] font-semibold text-slate-400">
-                            {(pkg.works?.length || 0)} work{(pkg.works?.length || 0) === 1 ? '' : 's'}
-                        </span>
-                    </div>
-                    <div className="p-4 sm:p-6">
-                        <WorksMap
-                            works={(pkg.works || []).map((w) => w?.workName).filter((wn): wn is string => Boolean(wn))}
-                            subDivision={pkg.subDivision}
-                        />
-                    </div>
-                </div>
-
-                {/* ROW 1: DTP Approval Details and Tender Details Side by Side (Equal Height) */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
                     {/* 2. DTP Approval Section */}
                     <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
                         <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
@@ -2841,6 +2821,10 @@ export default function PackageDetailClient({
                         </div>
                     </div>
 
+                </div>
+
+                {/* ROW 2: Tender Details beside Tender Approval above LOA */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
                     {/* 3. Tender Section */}
                     <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
                         <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
@@ -3200,12 +3184,10 @@ export default function PackageDetailClient({
                             )}
                         </div>
                     </div>
-                </div>
 
-                {/* ROW 2: Tender Approval and Letter of Acceptance (LOA) Side by Side (Equal Height) */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+                    <div className="flex flex-col gap-5">
                     {/* 4. Tender Approval Section */}
-                    <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
+                    <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col">
                         <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                                 <h3 className="font-bold text-slate-800">Tender Approval</h3>
@@ -3325,8 +3307,8 @@ export default function PackageDetailClient({
                     </div>
 
                     {/* 5. LOA Issued Section */}
-                    <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
-                        <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                    <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col">
+                        <div className="px-3 py-2 sm:px-4 sm:py-2.5 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                                 <h3 className="font-bold text-slate-800">Letter of Acceptance (LOA)</h3>
                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -3345,9 +3327,9 @@ export default function PackageDetailClient({
                                 </button>
                             )}
                         </div>
-                        <div className="p-6 flex-1 flex flex-col justify-between">
+                        <div className="p-3 sm:p-4 flex-1">
                             {editingSection === 'loa' ? (
-                                <form onSubmit={handleSaveLoa} className="space-y-4">
+                                <form onSubmit={handleSaveLoa} className="space-y-2.5">
                                     <div className="overflow-x-auto">
                                         <table className="excel-table">
                                             <tbody>
@@ -3371,9 +3353,9 @@ export default function PackageDetailClient({
                                             </tbody>
                                         </table>
                                     </div>
-                                    <div className="flex justify-end gap-2 pt-2">
-                                        <button type="button" onClick={handleCancelEdit} className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-sm font-semibold cursor-pointer">Cancel</button>
-                                        <button type="submit" className="px-5 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 cursor-pointer">Save LOA</button>
+                                    <div className="flex justify-end gap-2 pt-1">
+                                        <button type="button" onClick={handleCancelEdit} className="px-3 py-1.5 border border-slate-200 text-slate-600 rounded-lg text-xs font-semibold cursor-pointer">Cancel</button>
+                                        <button type="submit" className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 cursor-pointer">Save LOA</button>
                                     </div>
                                 </form>
                             ) : loa ? (
@@ -3389,33 +3371,34 @@ export default function PackageDetailClient({
                                                 </tr>
                                                 <tr>
                                                     <td className="excel-label">Duration of Work</td>
-                                                    <td className="excel-value" colSpan={3}>{loa.workDurationMonths ? `${loa.workDurationMonths} Months` : '-'}</td>
+                                                    <td className="excel-value" colSpan={3}>
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span>{loa.workDurationMonths ? `${loa.workDurationMonths} Months` : '-'}</span>
+                                                            <Link
+                                                                href={`/packages/${packageId}/print-loa`}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 bg-emerald-100/80 hover:bg-emerald-200 border border-emerald-300 px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                                                            >
+                                                                <Printer className="w-3.5 h-3.5" /> Print LOA
+                                                            </Link>
+                                                        </div>
+                                                    </td>
                                                 </tr>
-
                                             </tbody>
                                         </table>
                                     </div>
-                                    <div className="mt-4 pt-4 border-t border-emerald-200/60 flex justify-end">
-                                        <Link 
-                                            href={`/packages/${packageId}/print-loa`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-2 text-xs font-bold text-emerald-800 bg-emerald-100/80 hover:bg-emerald-200 border border-emerald-300 px-4 py-2 rounded-xl transition-all cursor-pointer"
-                                        >
-                                            <Printer className="w-4 h-4" /> Print LOA
-                                        </Link>
-                                    </div>
                                 </>
                             ) : (
-                                <div className="text-center py-6 border border-dashed border-emerald-200 rounded-2xl bg-emerald-100/40">
-                                    <AlertCircle className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
-                                    <p className="text-slate-500 font-semibold text-sm">LOA details are pending.</p>
+                                <div className="text-center py-4 border border-dashed border-emerald-200 rounded-xl bg-emerald-100/40">
+                                    <AlertCircle className="w-7 h-7 text-emerald-600 mx-auto mb-1.5" />
+                                    <p className="text-slate-500 font-semibold text-xs">LOA details are pending.</p>
                                 </div>
                             )}
                             {loa && (
-                                <div className="mt-4 pt-4 border-t border-emerald-200/60">
-                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                                        <h4 className="font-bold text-slate-700 text-sm">Notice</h4>
+                                <div className="mt-3 pt-3 border-t border-emerald-200/60">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                        <h4 className="font-bold text-slate-700 text-xs">Notice</h4>
                                         {editingSection !== 'loaNotice' && (
                                             <button
                                                 onClick={() => handleStartEdit('loaNotice', 'new')}
@@ -3426,8 +3409,8 @@ export default function PackageDetailClient({
                                         )}
                                     </div>
                                     {(Array.isArray(loa.notices) ? loa.notices : []).map((notice, idx: number) => (
-                                        <div key={notice?._id || idx} className="mb-3 border border-emerald-100 rounded-xl p-3 bg-white/60">
-                                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                        <div key={notice?._id || idx} className="mb-2 border border-emerald-100 rounded-lg p-2.5 bg-white/60">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                                                 <span className="text-xs font-bold text-slate-600">{noticeOrdinal(idx)} Notice</span>
                                                 {editingSection !== 'loaNotice' && (
                                                     <div className="flex items-center gap-2">
@@ -3467,7 +3450,7 @@ export default function PackageDetailClient({
                                         </div>
                                     ))}
                                     {editingSection === 'loaNotice' && editingNoticeIndex === 'new' && (
-                                        <div className="mb-3 border border-dashed border-emerald-300 rounded-xl p-3 bg-emerald-50/50">
+                                        <div className="mb-2 border border-dashed border-emerald-300 rounded-lg p-2.5 bg-emerald-50/50">
                                             <span className="text-xs font-bold text-slate-600 block mb-2">{noticeOrdinal(Array.isArray(loa.notices) ? loa.notices.length : 0)} Notice</span>
                                             {renderNoticeForm()}
                                         </div>
@@ -3479,13 +3462,16 @@ export default function PackageDetailClient({
                             )}
                         </div>
                     </div>
+                    </div>
                 </div>
 
+                {/* ROW 3: Work Order and Progress Side by Side (Equal Height) */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
                 {/* 6. Work Order Section */}
-                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                            <h3 className="font-bold text-slate-800">Work Order & Deposits</h3>
+                                <h3 className="font-bold text-slate-800">Work Order</h3>
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                 workOrder?.notRequired 
                                     ? 'bg-slate-100 text-slate-800' 
@@ -3781,24 +3767,29 @@ export default function PackageDetailClient({
                     </div>
                 </div>
 
-                {/* 6B. Progress & Site Diary (after Work Order) */}
-                <div className="bg-white border-2 border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+                {/* 6B. Progress */}
+                <div className="bg-white border-2 border-slate-200 rounded-2xl shadow-xs overflow-hidden flex flex-col h-full">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="font-bold text-slate-800">Progress &amp; Site Diary</h3>
-                        <span className="text-[11px] font-semibold text-slate-400">AAE / DEE site entries with photos</span>
+                        <h3 className="font-bold text-slate-800">Progress</h3>
+                        <span className="text-[11px] font-semibold text-slate-400">Status updates &amp; photo history</span>
                     </div>
                     <div className="p-4 sm:p-6">
                         <ProgressSection
                             packageId={packageId}
-                            works={(pkg.works || []).map((w) => w?.workName).filter((n): n is string => Boolean(n))}
+                            works={isBuildingWork && pkg.packageName
+                                ? [pkg.packageName]
+                                : (pkg.works || []).map((w) => w?.workName).filter((n): n is string => Boolean(n))}
                             stipulatedCompletionDate={workOrder?.stipulatedCompletionDate}
                             actualCompletionDate={bills?.find((b) => b.billType === 'Final' || b.actualCompletionDate)?.actualCompletionDate}
                         />
                     </div>
                 </div>
+                </div>
 
+                {/* ROW 4: Bill of Quantities (BOQ) and Billing & Audit Memo Side by Side (Equal Height) */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
                 {/* Bill of Quantities (BOQ) Section */}
-                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
                             <h3 className="font-bold text-slate-800">Bill of Quantities (BOQ)</h3>
@@ -4059,7 +4050,7 @@ export default function PackageDetailClient({
                 </div>
 
                 {/* 7. Billing & Financials Section */}
-                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                             <h3 className="font-bold text-slate-800">Billing & Audit Memo</h3>
@@ -4221,9 +4212,12 @@ export default function PackageDetailClient({
                         )}
                     </div>
                 </div>
+                </div>
 
+                {/* ROW 5: Excess Proposal and Time Limit Proposal Side by Side (Equal Height) */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
                 {/* 8. Excess Proposal Section */}
-                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                             <h3 className="font-bold text-slate-800">Excess Proposal</h3>
@@ -4340,7 +4334,7 @@ export default function PackageDetailClient({
                 </div>
 
                 {/* 8A. Time Limit Proposal Section */}
-                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
+                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col h-full">
                     <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                             <h3 className="font-bold text-slate-800">Time Limit Proposal</h3>
@@ -4454,6 +4448,7 @@ export default function PackageDetailClient({
                             </div>
                         )}
                     </div>
+                </div>
                 </div>
 
                 {/* 9. Deposit Refund Section */}
