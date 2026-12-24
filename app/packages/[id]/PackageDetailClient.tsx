@@ -2221,29 +2221,25 @@ export default function PackageDetailClient({
                     <div className="p-4 sm:p-6">
                         {editingSection === 'package' ? (
                             <form onSubmit={handleSavePackage} className="space-y-4">
+                                <div>
+                                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">Package Name *</label>
+                                    <input
+                                        type="text"
+                                        value={pkgForm.packageName || ''}
+                                        onChange={(e) => setPkgForm((prev) => ({ ...prev, packageName: e.target.value }))}
+                                        required
+                                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                        placeholder="e.g. Resurfacing Of Ugalavan to Sarera Road (NPBT) KM.0/000 to 3/100, Ta.Jesar Dist.Bhavnagar"
+                                    />
+                                </div>
                                 <div className="overflow-x-auto">
-                                    <table className="excel-table">
+                                    <table className="excel-table table-fixed">
                                         <tbody>
                                             <tr>
                                                 <td className="excel-label">Package ID</td>
-                                                <td className="excel-value" colSpan={3}>{pkg.packageId ?? '-'}</td>
-                                            </tr>
-                                            <tr>
-                                                <td className="excel-label">Package Name *</td>
-                                                <td className="excel-value" colSpan={3}>
-                                                    <input 
-                                                        type="text" 
-                                                        value={pkgForm.packageName || ''} 
-                                                        onChange={(e) => setPkgForm((prev) => ({ ...prev, packageName: e.target.value }))} 
-                                                        required 
-                                                        className="excel-cell-input" 
-                                                        placeholder="e.g. Resurfacing Of Ugalavan to Sarera Road (NPBT) KM.0/000 to 3/100, Ta.Jesar Dist.Bhavnagar"
-                                                    />
-                                                </td>
-                                            </tr>
-                                            <tr>
+                                                <td className="excel-value">{pkg.packageId ?? '-'}</td>
                                                 <td className="excel-label">Sub Division</td>
-                                                <td className="excel-value w-[30%]">
+                                                <td className="excel-value">
                                                     <select value={pkgForm.subDivision} onChange={(e) => setPkgForm((prev) => ({ ...prev, subDivision: e.target.value }))} className="excel-cell-select">
                                                         <option value="">-- Select --</option>
                                                         <option value="Bhavnagar">Bhavnagar</option>
@@ -2254,44 +2250,26 @@ export default function PackageDetailClient({
                                                         <option value="Vallabhipur">Vallabhipur</option>
                                                     </select>
                                                 </td>
-                                                <td className="excel-label">DTP Consultant</td>
-                                                <td className="excel-value w-[30%]">
-                                                    <select value={pkgForm.dtpConsultant} onChange={(e) => setPkgForm((prev) => ({ ...prev, dtpConsultant: e.target.value }))} className="excel-cell-select">
-                                                        <option value="">-- Select Consultant --</option>
-                                                        <option value="Umiya Engineers and Project Management Consultancy">Umiya Engineers and Project Management Consultancy</option>
-                                                        <option value="Trisha Engineers Consultancy">Trisha Engineers Consultancy</option>
-                                                        <option value="Pramukham Engineers Consultancy">Pramukham Engineers Consultancy</option>
-                                                        <option value="Kalyan Computers">Kalyan Computers</option>
-                                                        <option value="Karansinh Janaksinh Rana">Karansinh Janaksinh Rana</option>
-                                                        <option value="MCWAY MANAGEMENTS LIMITED">MCWAY MANAGEMENTS LIMITED</option>
-                                                        <option value="Infinizy Civil Consultant">Infinizy Civil Consultant</option>
-                                                    </select>
-                                                </td>
-                                            </tr>
-                                            <tr>
                                                 <td className="excel-label">Work Type</td>
-                                                <td className="excel-value w-[30%]" colSpan={pkgForm.workType === 'Building' ? 1 : 3}>
-                                                    <select
-                                                        value={pkgForm.workType || ''}
-                                                        onChange={(e) => setPkgForm((prev) => ({
-                                                            ...prev,
-                                                            workType: e.target.value,
-                                                            buildingType: e.target.value === 'Building' ? prev.buildingType : ''
-                                                        }))}
-                                                        className="excel-cell-select"
-                                                    >
-                                                        <option value="">-- Select Work Type --</option>
-                                                        <option value="Road">Road</option>
-                                                        <option value="Building">Building</option>
-                                                        <option value="Structure">Structure</option>
-                                                        <option value="Service">Service</option>
-                                                    </select>
-                                                </td>
-                                                {pkgForm.workType === 'Building' && (
-                                                    <>
-                                                        <td className="excel-label">Building Type</td>
-                                                        <td className="excel-value w-[30%]">
-                                                            {isAddingNewBuildingType ? (
+                                                <td className="excel-value">
+                                                    <div className="flex items-center gap-1">
+                                                        <select
+                                                            value={pkgForm.workType || ''}
+                                                            onChange={(e) => setPkgForm((prev) => ({
+                                                                ...prev,
+                                                                workType: e.target.value,
+                                                                buildingType: e.target.value === 'Building' ? prev.buildingType : ''
+                                                            }))}
+                                                            className="excel-cell-select"
+                                                        >
+                                                            <option value="">-- Select Work Type --</option>
+                                                            <option value="Road">Road</option>
+                                                            <option value="Building">Building</option>
+                                                            <option value="Structure">Structure</option>
+                                                            <option value="Service">Service</option>
+                                                        </select>
+                                                        {pkgForm.workType === 'Building' && (
+                                                            isAddingNewBuildingType ? (
                                                                 <div className="flex gap-1 items-center px-1 py-0.5">
                                                                     <input
                                                                         type="text"
@@ -2309,41 +2287,25 @@ export default function PackageDetailClient({
                                                                             }
                                                                         }}
                                                                     />
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={handleAddNewBuildingType}
-                                                                        className="bg-emerald-600 hover:bg-emerald-700 text-white rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
-                                                                    >
-                                                                        Add
-                                                                    </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={cancelAddNewBuildingType}
-                                                                        className="bg-slate-200 hover:bg-slate-300 text-slate-700 rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
-                                                                    >
-                                                                        Cancel
-                                                                    </button>
+                                                                    <button type="button" onClick={handleAddNewBuildingType} className="bg-emerald-600 hover:bg-emerald-700 text-white rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer">Add</button>
+                                                                    <button type="button" onClick={cancelAddNewBuildingType} className="bg-slate-200 hover:bg-slate-300 text-slate-700 rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer">Cancel</button>
                                                                 </div>
                                                             ) : (
-                                                                <select
-                                                                    value={pkgForm.buildingType || ''}
-                                                                    onChange={handleBuildingTypeChange}
-                                                                    className="excel-cell-select"
-                                                                >
+                                                                <select value={pkgForm.buildingType || ''} onChange={handleBuildingTypeChange} className="excel-cell-select">
                                                                     <option value="">-- Select Building Type --</option>
                                                                     {buildingTypeOptions.map(option => (
                                                                         <option key={option} value={option}>{option}</option>
                                                                     ))}
                                                                     <option value="ADD_NEW" className="text-emerald-700 font-bold">+ Add New Building Type</option>
                                                                 </select>
-                                                            )}
-                                                        </td>
-                                                    </>
-                                                )}
+                                                            )
+                                                        )}
+                                                    </div>
+                                                </td>
                                             </tr>
                                             <tr>
                                                 <td className="excel-label">Budget Head</td>
-                                                <td className="excel-value" colSpan={3}>
+                                                <td className="excel-value">
                                                     {isAddingNewBudgetHead ? (
                                                         <div className="flex gap-1 items-center px-1 py-0.5">
                                                             <input
@@ -2362,27 +2324,11 @@ export default function PackageDetailClient({
                                                                     }
                                                                 }}
                                                             />
-                                                            <button
-                                                                type="button"
-                                                                onClick={handleAddNewBudgetHead}
-                                                                className="bg-emerald-600 hover:bg-emerald-700 text-white rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
-                                                            >
-                                                                Add
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={cancelAddNewBudgetHead}
-                                                                className="bg-slate-200 hover:bg-slate-300 text-slate-700 rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
-                                                            >
-                                                                Cancel
-                                                            </button>
+                                                            <button type="button" onClick={handleAddNewBudgetHead} className="bg-emerald-600 hover:bg-emerald-700 text-white rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer">Add</button>
+                                                            <button type="button" onClick={cancelAddNewBudgetHead} className="bg-slate-200 hover:bg-slate-300 text-slate-700 rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer">Cancel</button>
                                                         </div>
                                                     ) : (
-                                                        <select
-                                                            value={pkgForm.budgetHead || ''}
-                                                            onChange={handleBudgetHeadChange}
-                                                            className="excel-cell-select font-medium"
-                                                        >
+                                                        <select value={pkgForm.budgetHead || ''} onChange={handleBudgetHeadChange} className="excel-cell-select font-medium">
                                                             <option value="">-- Select Budget Head --</option>
                                                             {budgetHeadOptions.map(option => (
                                                                 <option key={option} value={option}>{option}</option>
@@ -2391,44 +2337,51 @@ export default function PackageDetailClient({
                                                         </select>
                                                     )}
                                                 </td>
-                                            </tr>
-                                            {/* Committee Section */}
-                                            {(() => {
-                                                const isBuilding = (pkgForm.workType || '').trim().toLowerCase() === 'building';
-                                                const bhRaw = (pkgForm.budgetHead || '').trim();
-                                                const bh = bhRaw.toLowerCase();
-                                                const cp = Number(tender?.contractPrice || 0);
-                                                
-                                                let autoCommittee = '';
-                                                if (isBuilding) {
-                                                    autoCommittee = cp >= 3000000 ? 'Karobari' : 'Bandhkam Committee';
-                                                } else if (!bhRaw) {
-                                                    autoCommittee = '';
-                                                } else {
-                                                    const bandhkamBudgets = ['15th finance commission', '2515 cdp-5', 'dp own fund', 'ddo shri pravas grant', 'icds', 'pending'];
-                                                    const karobariBudgets = ['3054 s.r.', 'buj', 'pending'];
-                                                    const isBandhkam = cp < 3000000 && bandhkamBudgets.some(b => bh.includes(b));
-                                                    const isKarobari = cp >= 3000000 && karobariBudgets.some(b => bh.includes(b));
-                                                    autoCommittee = isBandhkam ? 'Bandhkam Committee' : isKarobari ? 'Karobari' : 'Not Required';
-                                                }
-                                                // Sync auto-determined value into form
-                                                if (autoCommittee && pkgForm.committee !== autoCommittee) {
-                                                    setTimeout(() => setPkgForm((prev) => ({ ...prev, committee: autoCommittee })), 0);
-                                                }
-                                                const showDate = autoCommittee === 'Bandhkam Committee' || autoCommittee === 'Karobari';
-                                                return (
-                                                    <>
-                                                        <tr>
-                                                            <td className="excel-label">Committee Required</td>
-                                                            <td className="excel-value" colSpan={3}>
+                                                <td className="excel-label">DTP Consultant</td>
+                                                <td className="excel-value">
+                                                    <select value={pkgForm.dtpConsultant} onChange={(e) => setPkgForm((prev) => ({ ...prev, dtpConsultant: e.target.value }))} className="excel-cell-select">
+                                                        <option value="">-- Select Consultant --</option>
+                                                        <option value="Umiya Engineers and Project Management Consultancy">Umiya Engineers and Project Management Consultancy</option>
+                                                        <option value="Trisha Engineers Consultancy">Trisha Engineers Consultancy</option>
+                                                        <option value="Pramukham Engineers Consultancy">Pramukham Engineers Consultancy</option>
+                                                        <option value="Kalyan Computers">Kalyan Computers</option>
+                                                        <option value="Karansinh Janaksinh Rana">Karansinh Janaksinh Rana</option>
+                                                        <option value="MCWAY MANAGEMENTS LIMITED">MCWAY MANAGEMENTS LIMITED</option>
+                                                        <option value="Infinizy Civil Consultant">Infinizy Civil Consultant</option>
+                                                    </select>
+                                                </td>
+                                                <td className="excel-label">Committee Required</td>
+                                                {(() => {
+                                                    const isBuilding = (pkgForm.workType || '').trim().toLowerCase() === 'building';
+                                                    const bhRaw = (pkgForm.budgetHead || '').trim();
+                                                    const bh = bhRaw.toLowerCase();
+                                                    const cp = Number(tender?.contractPrice || 0);
+
+                                                    let autoCommittee = '';
+                                                    if (isBuilding) {
+                                                        autoCommittee = cp >= 3000000 ? 'Karobari' : 'Bandhkam Committee';
+                                                    } else if (!bhRaw) {
+                                                        autoCommittee = '';
+                                                    } else {
+                                                        const bandhkamBudgets = ['15th finance commission', '2515 cdp-5', 'dp own fund', 'ddo shri pravas grant', 'icds', 'pending'];
+                                                        const karobariBudgets = ['3054 s.r.', 'buj', 'pending'];
+                                                        const isBandhkam = cp < 3000000 && bandhkamBudgets.some(b => bh.includes(b));
+                                                        const isKarobari = cp >= 3000000 && karobariBudgets.some(b => bh.includes(b));
+                                                        autoCommittee = isBandhkam ? 'Bandhkam Committee' : isKarobari ? 'Karobari' : 'Not Required';
+                                                    }
+                                                    if (autoCommittee && pkgForm.committee !== autoCommittee) {
+                                                        setTimeout(() => setPkgForm((prev) => ({ ...prev, committee: autoCommittee })), 0);
+                                                    }
+                                                    const showDate = autoCommittee === 'Bandhkam Committee' || autoCommittee === 'Karobari';
+                                                    return (
+                                                        <td className="excel-value">
+                                                            <div className="flex items-center gap-1">
                                                                 {autoCommittee ? (
-                                                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                                                                        autoCommittee === 'Bandhkam Committee'
-                                                                            ? 'bg-blue-100 text-blue-800 border border-blue-200'
-                                                                            : autoCommittee === 'Karobari'
+                                                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${autoCommittee === 'Bandhkam Committee'
+                                                                        ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                                                                        : autoCommittee === 'Karobari'
                                                                             ? 'bg-purple-100 text-purple-800 border border-purple-200'
-                                                                            : 'bg-slate-100 text-slate-500 border border-slate-300'
-                                                                    }`}>
+                                                                            : 'bg-slate-100 text-slate-500 border border-slate-300'}`}>
                                                                         {autoCommittee}
                                                                     </span>
                                                                 ) : (
@@ -2443,13 +2396,7 @@ export default function PackageDetailClient({
                                                                         <option value="Not Required">Not Required</option>
                                                                     </select>
                                                                 )}
-                                                            </td>
-                                                        </tr>
-                                                        {/* Show date only for Bandhkam / Karobari */}
-                                                        {showDate && (
-                                                            <tr>
-                                                                <td className="excel-label">Committee Date</td>
-                                                                <td className="excel-value" colSpan={3}>
+                                                                {showDate && (
                                                                     <input
                                                                         type="text"
                                                                         placeholder="DD/MM/YYYY"
@@ -2473,18 +2420,17 @@ export default function PackageDetailClient({
                                                                                 }
                                                                             }
                                                                         }}
-                                                                        className="excel-cell-input"
+                                                                        className="excel-cell-input w-24"
                                                                     />
-                                                                </td>
-                                                            </tr>
-                                                        )}
-                                                    </>
-                                                );
-                                            })()}
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                    );
+                                                })()}
+                                            </tr>
                                         </tbody>
                                     </table>
                                 </div>
-
                                 <div className="border-t border-slate-100 pt-4">
                                     <h4 className="text-xs font-bold text-slate-500 uppercase mb-2">Assigned Works in Package</h4>
                                     
@@ -2602,35 +2548,26 @@ export default function PackageDetailClient({
                         ) : (
                             <div className="space-y-4">
                                 <div className="overflow-x-auto">
-                                    <table className="excel-table">
+                                    <table className="excel-table table-fixed">
                                         <tbody>
                                             <tr>
                                                 <td className="excel-label">Package ID</td>
-                                                <td className="excel-value" colSpan={3}>{pkg.packageId ?? '-'}</td>
-                                            </tr>
-                                            <tr>
+                                                <td className="excel-value">{pkg.packageId ?? '-'}</td>
                                                 <td className="excel-label">Sub-Division</td>
-                                                <td className="excel-value w-[30%]">{displayedSubDivision || '-'}</td>
-                                                <td className="excel-label">DTP Consultant</td>
-                                                <td className="excel-value w-[30%]">{pkg.dtpConsultant || '-'}</td>
-                                            </tr>
-                                            <tr>
+                                                <td className="excel-value">{displayedSubDivision || '-'}</td>
                                                 <td className="excel-label">Work Type</td>
-                                                <td className="excel-value w-[30%]" colSpan={pkg.workType === 'Building' ? 1 : 3}>{displayedWorkType || '-'}</td>
-                                                {pkg.workType === 'Building' && (
-                                                    <>
-                                                        <td className="excel-label">Building Type</td>
-                                                        <td className="excel-value w-[30%]">{pkg.buildingType || '-'}</td>
-                                                    </>
-                                                )}
+                                                <td className="excel-value">
+                                                    {displayedWorkType || '-'}
+                                                    {pkg.workType === 'Building' && pkg.buildingType ? ` · ${pkg.buildingType}` : ''}
+                                                </td>
                                             </tr>
                                             <tr>
                                                 <td className="excel-label">Budget Head</td>
-                                                <td className="excel-value" colSpan={3}>{pkg.budgetHead || '-'}</td>
-                                            </tr>
-                                            <tr>
+                                                <td className="excel-value">{pkg.budgetHead || '-'}</td>
+                                                <td className="excel-label">DTP Consultant</td>
+                                                <td className="excel-value">{pkg.dtpConsultant || '-'}</td>
                                                 <td className="excel-label">Committee Required</td>
-                                                <td className="excel-value" colSpan={3}>
+                                                <td className="excel-value">
                                                     {pkg.committee ? (
                                                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${
                                                             pkg.committee === 'Bandhkam Committee'
@@ -2644,17 +2581,11 @@ export default function PackageDetailClient({
                                                     ) : (
                                                         <span className="text-slate-400 italic text-xs">Not determined</span>
                                                     )}
+                                                    {(pkg.committee === 'Bandhkam Committee' || pkg.committee === 'Karobari') && pkg.committeeDate && (
+                                                        <span className="ml-1.5 text-xs text-slate-500">({formatDate(pkg.committeeDate)})</span>
+                                                    )}
                                                 </td>
                                             </tr>
-                                            {/* Show Committee Date only for Bandhkam Committee or Karobari */}
-                                            {(pkg.committee === 'Bandhkam Committee' || pkg.committee === 'Karobari') && (
-                                                <tr>
-                                                    <td className="excel-label">Committee Date</td>
-                                                    <td className="excel-value" colSpan={3}>
-                                                        {pkg.committeeDate ? formatDate(pkg.committeeDate) : '-'}
-                                                    </td>
-                                                </tr>
-                                            )}
                                         </tbody>
                                     </table>
                                 </div>

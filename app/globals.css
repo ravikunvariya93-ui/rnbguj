@@ -1,10 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc; /* slate-50: single app canvas (was white vs gray-50 vs slate-50) */
-  --foreground: #0f172a; /* slate-900 */
-  --brand: #059669; /* emerald-600: the one primary */
-  --brand-dark: #047857; /* emerald-700 hover */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.23 0.03 255);
+  --brand: oklch(0.54 0.16 252);
+  --brand-dark: oklch(0.45 0.15 252);
+
+  --glass-bg: oklch(1 0 0 / 0.88);
+  --glass-bg-strong: oklch(1 0 0 / 0.94);
+  --glass-border: oklch(0.84 0.035 240 / 0.85);
+  --glass-blur: 16px;
+  --glass-shadow: 0 8px 28px -12px oklch(0.62 0.08 245 / 0.22), inset 0 1px 0 oklch(0.92 0.05 235 / 0.95);
+
+  --button-bg: oklch(0.84 0.09 240);
+  --button-bg-hover: oklch(0.78 0.11 242);
+  --button-fg: oklch(0.24 0.06 255);
+  --button-border: oklch(0.72 0.11 240);
+
+  --table-label-bg: oklch(0.978 0.005 245);
+  --table-border: oklch(0.91 0.01 245);
 }
 
 @theme inline {
@@ -14,6 +28,42 @@
   --color-brand-dark: var(--brand-dark);
   --font-sans: var(--font-work-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Light-blue accent scale; remaps the app's emerald utilities app-wide. */
+  --color-emerald-50: oklch(0.99 0.008 240);
+  --color-emerald-100: oklch(0.96 0.022 240);
+  --color-emerald-200: oklch(0.892 0.055 240);
+  --color-emerald-300: oklch(0.822 0.085 244);
+  --color-emerald-400: oklch(0.736 0.12 248);
+  --color-emerald-500: oklch(0.64 0.15 250);
+  --color-emerald-600: oklch(0.54 0.16 252);
+  --color-emerald-700: oklch(0.45 0.15 252);
+  --color-emerald-800: oklch(0.37 0.115 252);
+  --color-emerald-900: oklch(0.30 0.085 254);
+  --color-emerald-950: oklch(0.22 0.06 256);
+
+  /* Blue-tinted neutral scales; remaps slate and gray utilities app-wide. */
+  --color-slate-50: oklch(0.978 0.008 240);
+  --color-slate-100: oklch(0.955 0.012 240);
+  --color-slate-200: oklch(0.905 0.018 240);
+  --color-slate-300: oklch(0.835 0.022 242);
+  --color-slate-400: oklch(0.70 0.026 245);
+  --color-slate-500: oklch(0.57 0.03 248);
+  --color-slate-600: oklch(0.46 0.03 250);
+  --color-slate-700: oklch(0.37 0.028 252);
+  --color-slate-800: oklch(0.28 0.025 254);
+  --color-slate-900: oklch(0.21 0.02 256);
+  --color-slate-950: oklch(0.15 0.018 258);
+  --color-gray-50: var(--color-slate-50);
+  --color-gray-100: var(--color-slate-100);
+  --color-gray-200: var(--color-slate-200);
+  --color-gray-300: var(--color-slate-300);
+  --color-gray-400: var(--color-slate-400);
+  --color-gray-500: var(--color-slate-500);
+  --color-gray-600: var(--color-slate-600);
+  --color-gray-700: var(--color-slate-700);
+  --color-gray-800: var(--color-slate-800);
+  --color-gray-900: var(--color-slate-900);
 }
 
 /* NOTE: no prefers-color-scheme: dark override — the app UI is light-only
@@ -21,10 +71,81 @@
    --foreground to #ededed made inherited text (e.g. form inputs, which
    Tailwind preflight sets to color:inherit) render white-on-white. */
 
+html {
+  background: var(--background);
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
   /* NOTE: do NOT set font-family here — it would override the Work Sans theme font. */
+}
+
+aside {
+  background:
+    linear-gradient(155deg, oklch(1 0 0 / 0.62) 0%, oklch(0.96 0.03 235 / 0.42) 42%, oklch(0.9 0.05 240 / 0.34) 100%),
+    linear-gradient(180deg, oklch(0.98 0.015 240 / 0.5), oklch(1 0 0 / 0.38));
+  backdrop-filter: blur(28px) saturate(200%) brightness(1.08);
+  -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.08);
+  border-right: 1px solid oklch(1 0 0 / 0.55);
+  box-shadow:
+    10px 0 44px -18px oklch(0.5 0.12 248 / 0.4),
+    inset 0 1px 0 oklch(1 0 0 / 0.95),
+    inset 1px 0 0 oklch(1 0 0 / 0.55),
+    inset -1px 0 0 oklch(0.8 0.05 240 / 0.22);
+}
+
+aside::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, oklch(1 0 0 / 0.4) 0%, transparent 32%, transparent 68%, oklch(0.85 0.06 240 / 0.14) 100%);
+}
+
+aside > * {
+  position: relative;
+  z-index: 1;
+}
+
+aside :where(.border-b, .border-t, .border-r) {
+  border-color: var(--glass-border);
+}
+
+:where(
+  [class*="rounded-2xl"][class*="border-2"],
+  [class*="rounded-2xl"][class*="shadow-xs"],
+  [class*="rounded-2xl"][class*="border border-"],
+  [class*="fixed inset-0"] > [class*="rounded-2xl"]
+) {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+:where(button, a):is([class*="bg-emerald-600"]) {
+  background: var(--button-bg);
+  color: var(--button-fg);
+  border-color: var(--button-border);
+}
+
+:where(button, a):is([class*="bg-emerald-600"]):hover {
+  background: var(--button-bg-hover);
+}
+
+:where(main [class*="rounded-xl"][class*="border"]) {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(calc(var(--glass-blur) / 2));
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) / 2));
+}
+
+.pkg-detail > .sticky {
+  background: oklch(0.48 0.15 252 / 0.94);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  box-shadow: 0 8px 24px -12px oklch(0.35 0.12 255 / 0.45);
 }
 
 /* Consistent keyboard focus everywhere (was: only some inputs had rings). */
@@ -63,30 +184,30 @@ input[type="number"] {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.775rem; /* Small high-density text (text-xs equivalent) */
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--table-border);
   background-color: transparent;
 }
 
 .excel-table th {
-  background-color: transparent;
+  background-color: var(--table-label-bg);
   color: inherit;
   font-weight: 700;
   text-align: left;
   padding: 6px 12px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--table-border);
 }
 
 .excel-table td {
   background-color: transparent;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--table-border);
 }
 
 .excel-table td.excel-label {
-  background-color: rgba(0, 0, 0, 0.04);
+  background-color: var(--table-label-bg);
   font-weight: 700;
-  color: #475569; /* text-slate-600 */
+  color: var(--color-slate-600);
   padding: 6px 12px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--table-border);
   user-select: text;
   -webkit-user-select: text;
   text-transform: uppercase;
@@ -96,10 +217,23 @@ input[type="number"] {
 
 .excel-table td.excel-value {
   padding: 6px 12px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  color: #1e293b; /* text-slate-800 */
+  border: 1px solid var(--table-border);
+  color: var(--color-slate-800);
   font-weight: 600;
   background-color: transparent;
+}
+
+/* Same neutral chrome for every table on package detail pages
+   (BOQ, bills, proposals, bidders — including Tailwind divide/border utilities). */
+.pkg-detail table th {
+  background-color: var(--table-label-bg);
+  color: var(--color-slate-700);
+  border-color: var(--table-border);
+}
+
+.pkg-detail table td,
+.pkg-detail table th {
+  border-color: var(--table-border);
 }
 
 .excel-cell-input {
@@ -182,7 +316,7 @@ input[type="number"] {
     display: block;
   }
   :is(.pkg-detail, .bill-form, .mobile-survey) .excel-table:has(td.excel-label) tr {
-    border: 1px solid rgba(0, 0, 0, 0.1);
+    border: 1px solid var(--table-border);
     margin-bottom: 0.5rem;
   }
   :is(.pkg-detail, .bill-form, .mobile-survey) .excel-table:has(td.excel-label) td {
@@ -191,7 +325,7 @@ input[type="number"] {
     border: 0;
   }
   :is(.pkg-detail, .bill-form, .mobile-survey) .excel-table:has(td.excel-label) td.excel-label {
-    background-color: rgba(0, 0, 0, 0.04);
+    background-color: var(--table-label-bg);
     padding-bottom: 2px;
   }
   :is(.pkg-detail, .bill-form, .mobile-survey) .excel-table:has(td.excel-label) td.excel-value {
@@ -334,6 +468,12 @@ input[type="number"] {
     margin: 0 !important;
     padding: 0 !important;
     background: white !important;
+    background-image: none !important;
+  }
+
+  *, *::before, *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 
   /* Nuke every wrapper div — reset flex, height, overflow, margin */
