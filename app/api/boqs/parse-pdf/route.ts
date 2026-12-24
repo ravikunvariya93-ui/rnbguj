@@ -86,6 +86,16 @@ function parseBoqUniversal(pdfData: PdfRawData): BoqItem[] {
 
     const isNum = (tok: string) => /^\d[\d,]*(\.\d+)?$/.test((tok || '').replace(/[₹,Rs\s]/gi, ''));
     const parseVal = (tok: string) => parseFloat((tok || '').replace(/[₹,Rs\s]/gi, '').replace(/,/g, ''));
+    const selectRate = (candidates: VisualText[], q: number, a: number): number => {
+        const expected = q > 0 ? a / q : 0;
+        const tolerance = Math.max(0.05, Math.abs(expected) * 0.001);
+        const match = candidates.find((t: VisualText) => {
+            const v = parseVal(t.text);
+            return Number.isFinite(v) && Math.abs(v - expected) <= tolerance;
+        });
+        if (match) return parseVal(match.text);
+        return q > 0 ? parseFloat((a / q).toFixed(2)) : 0;
+    };
     const unitRegex = /^(One|Per|Nos?\.?|Numbers?|Cum|Cu\.?m\.?|Rmt?\.?|R\.?mt\.?|Rmtr|RM|Mtr|Metre|Meter|M\.|MT|M\.?T\.?|Ton|Tonne|Quintal|Qtl|Kg|Kgs|Kilogram|Sqm?\.?|Sq\.?m\.?|Sq\.?mt|Each|Set|Pair|Ltr?\.?|Litre|Lit|Liter|KL|Running|Points?|Job|LS|L\.?S\.?|Lump\s*sum|Brass|Hect?\.?|Hectare|Ha|Acre|Day|Month|Km|KM|Hours?)$/i;
 
     // Layout detection
@@ -120,7 +130,7 @@ function parseBoqUniversal(pdfData: PdfRawData): BoqItem[] {
             if (/Name of Party/i.test(p.pageStr) || /Opening Committee/i.test(p.pageStr)) continue;
 
             // Pass 1: identify all data lines on this page
-            const dataLineInfos: { lIdx: number; first: VisualText; qtyText: VisualText; rateText: VisualText | undefined; amtText: VisualText; unitText: VisualText | undefined }[] = [];
+            const dataLineInfos: { lIdx: number; first: VisualText; qtyText: VisualText; rateTexts: VisualText[]; amtText: VisualText; unitText: VisualText | undefined }[] = [];
             for (let lIdx = 0; lIdx < p.lines.length; lIdx++) {
                 const line = p.lines[lIdx];
                 const lineStr = line.texts.map((t: VisualText) => t.text).join(' ');
@@ -158,14 +168,14 @@ function parseBoqUniversal(pdfData: PdfRawData): BoqItem[] {
                 if (isDuplicate) continue;
 
                 const unitText = line.texts.find((t: VisualText) => t.x >= 21.5 && t.x <= 24.5 && /^[A-Za-z.()]+$/i.test(t.text) && !/^(Total|Page|Rupees|Rates)/i.test(t.text));
-                const rateText = line.texts.find((t: VisualText) => t.x >= 26.5 && t.x <= 31.5 && isNum(t.text));
+                const rateTexts = line.texts.filter((t: VisualText) => t.x >= 26.5 && t.x <= 31.5 && isNum(t.text));
 
-                dataLineInfos.push({ lIdx, first, qtyText, rateText, amtText, unitText });
+                dataLineInfos.push({ lIdx, first, qtyText, rateTexts, amtText, unitText });
             }
 
             // Pass 2: for each data line, collect description from lines before and after
             for (let d = 0; d < dataLineInfos.length; d++) {
-                const { lIdx, first, qtyText, rateText, amtText, unitText } = dataLineInfos[d];
+                const { lIdx, first, qtyText, rateTexts, amtText, unitText } = dataLineInfos[d];
                 const prevDataLIdx = d > 0 ? dataLineInfos[d - 1].lIdx : -1;
                 const nextDataLIdx = d < dataLineInfos.length - 1 ? dataLineInfos[d + 1].lIdx : p.lines.length;
 
@@ -204,7 +214,7 @@ function parseBoqUniversal(pdfData: PdfRawData): BoqItem[] {
 
                 const q = parseVal(qtyText.text);
                 const a = parseVal(amtText.text);
-                const r = rateText ? parseVal(rateText.text) : (q > 0 ? parseFloat((a / q).toFixed(2)) : 0);
+                const r = selectRate(rateTexts, q, a);
 
                 items.push({
                     itemNo: first.text,
@@ -231,15 +241,15 @@ function parseBoqUniversal(pdfData: PdfRawData): BoqItem[] {
                 if (itemNum < 1 || itemNum > 999) continue;
 
                 const qtyText = line.texts.find((t: VisualText) => t.x > first.x && t.x < 11.0 && isNum(t.text));
-                const rateText = line.texts.find((t: VisualText) => t.x >= 20.0 && t.x <= 28.0 && isNum(t.text));
+                const rateTexts = line.texts.filter((t: VisualText) => t.x >= 20.0 && t.x <= 28.0 && isNum(t.text));
                 const amtText = line.texts.find((t: VisualText) => t.x >= 30.0 && isNum(t.text));
 
-                if (qtyText && rateText && amtText) {
+                if (qtyText && rateTexts.length > 0 && amtText) {
                     const unitText = line.texts.find((t: VisualText) => t.x > qtyText.x && t.x < 12.0 && /^[A-Za-z.]+$/.test(t.text));
                     const unit = unitText ? unitText.text : 'Nos';
 
                     const descParts: string[] = [];
-                    line.texts.filter((t: VisualText) => t.x >= 11.0 && t.x < (rateText ? rateText.x : 22.0)).forEach((t: VisualText) => descParts.push(t.text));
+                    line.texts.filter((t: VisualText) => t.x >= 11.0 && t.x < rateTexts[0].x).forEach((t: VisualText) => descParts.push(t.text));
 
                     let nextL = lIdx + 1;
                     while (nextL < p.lines.length) {
@@ -258,7 +268,7 @@ function parseBoqUniversal(pdfData: PdfRawData): BoqItem[] {
                         description: descParts.join(' ').replace(/\s+/g, ' ').trim(),
                         quantity: parseVal(qtyText.text),
                         unit: unit,
-                        rate: parseVal(rateText.text),
+                        rate: selectRate(rateTexts, parseVal(qtyText.text), parseVal(amtText.text)),
                         amount: parseVal(amtText.text),
                         itemType: 'Standard'
                     });

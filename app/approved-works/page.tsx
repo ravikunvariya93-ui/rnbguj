@@ -88,6 +88,16 @@ const WORKFLOW_FILTERS = [
     { value: 'pendingApproval', label: 'Pending Approval' },
     { value: 'pendingLOA', label: 'Pending LOA' },
     { value: 'pendingWorkOrder', label: 'Pending Work Order' },
+    { value: 'workOrderGiven', label: 'Work Order Given' },
+];
+
+const STATUS_TABS = [
+    { value: undefined, label: 'All Works' },
+    { value: 'pendingProposal', label: 'Pending Proposal' },
+    { value: 'pendingApproval', label: 'Pending Approval' },
+    { value: 'pendingLOA', label: 'Pending LOA' },
+    { value: 'pendingWorkOrder', label: 'Pending Work Order' },
+    { value: 'workOrderGiven', label: 'Work Order Given' },
 ];
 
 export default async function ApprovedWorksListPage({ searchParams }: Props) {
@@ -138,7 +148,7 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
         filterLabels.push("Pending Package");
     }
 
-    if (['pendingDTP', 'preparedDTP', 'pendingTender', 'pendingProposal', 'pendingApproval', 'pendingLOA', 'pendingWorkOrder'].includes(params.filter || '')) {
+    if (['pendingDTP', 'preparedDTP', 'pendingTender', 'pendingProposal', 'pendingApproval', 'pendingLOA', 'pendingWorkOrder', 'workOrderGiven'].includes(params.filter || '')) {
         const filterNames: Record<string, string> = {
             pendingDTP: "Awaiting DTP Approval",
             preparedDTP: "DTP Approved",
@@ -146,7 +156,8 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
             pendingProposal: "Pending Proposal",
             pendingApproval: "Pending Approval",
             pendingLOA: "Pending LOA",
-            pendingWorkOrder: "Pending Work Order"
+            pendingWorkOrder: "Pending Work Order",
+            workOrderGiven: "Work Order Given"
         };
         if (params.filter) {
             filterLabels.push(filterNames[params.filter] || params.filter);
@@ -352,6 +363,10 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
                     const loa = loaByTenderId.get(tId);
                     return loa ? !woLoaIds.has(loa._id.toString()) : false;
                 }
+                if (params.filter === 'workOrderGiven') {
+                    const loa = loaByTenderId.get(tId);
+                    return loa ? woLoaIds.has(loa._id.toString()) : false;
+                }
             } else {
                 if (params.filter === 'pendingProposal') return !hasProposalDate;
                 if (!hasProposalDate) return false;
@@ -463,6 +478,18 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
         }
     ];
 
+    const statusTabHref = (filterValue?: string) => {
+        const sp = new URLSearchParams();
+        Object.entries(params).forEach(([key, value]) => {
+            if (key !== 'filter' && key !== 'page' && typeof value === 'string' && value) {
+                sp.set(key, value);
+            }
+        });
+        if (filterValue) sp.set('filter', filterValue);
+        const qs = sp.toString();
+        return qs ? `/approved-works?${qs}` : '/approved-works';
+    };
+
     return (
         <ListPageLayout
             title="Approved Works"
@@ -495,6 +522,24 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
                     ]}
                 />
             </Suspense>
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+                {STATUS_TABS.map((tab) => {
+                    const active = tab.value === (params.filter || undefined);
+                    return (
+                        <Link
+                            key={tab.label}
+                            href={statusTabHref(tab.value)}
+                            className={`rounded-full border px-4 py-2 text-xs font-bold transition-all ${
+                                active
+                                    ? 'border-sky-300 bg-sky-100 text-sky-800'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                        >
+                            {tab.label}
+                        </Link>
+                    );
+                })}
+            </div>
             <div className="approved-works-table">
                 <DataTable
                     columns={columns}

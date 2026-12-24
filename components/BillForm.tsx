@@ -743,7 +743,7 @@ export default function BillForm({
         if (id) {
             setFetchingAbstract(true);
             try {
-                const res = await fetch(`/api/bills/abstract?workOrderId=${id}`);
+                const res = await fetch(`/api/bills/abstract?workOrderId=${id}`, { cache: 'no-store' });
                 const data = await res.json();
                 if (data.success) {
                     const pct = data.tenderPercentage !== undefined ? data.tenderPercentage : tenderPercentage;
