@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { 
-    Save, RefreshCw, Plus, Loader2, ChevronDown, ChevronUp, 
-    Receipt, Layers, TrendingUp, Download 
+import {
+    Save, RefreshCw, Plus, Loader2, ChevronDown, ChevronUp,
+    Receipt, Layers, TrendingUp, Download, Upload, AlertCircle, CheckCircle2, X
 } from 'lucide-react';
 import Link from 'next/link';
 import SearchableSelect from './SearchableSelect';
@@ -85,6 +85,24 @@ type IBillItem = {
     toBePaidAmount: number;
     itemType?: 'Standard' | 'Extra';
     considerForAsphalt?: boolean;
+};
+
+const QTY_HEADER_STRONG = /upto[\s-]*date[\s-]*(qty|quantity)|qty[\s-]*upto[\s-]*date|executed[\s-]*(qty|quantity)/i;
+const QTY_HEADER_WEAK = /^(qty|quantity|bill[\s-]*qty)$/i;
+const ITEM_NO_HEADER = /item[\s-]*(no|number|#)|sr\.?[\s-]*no|s\.?[\s-]*no|sl\.?[\s-]*no|serial[\s-]*(no|number)/i;
+const DESC_HEADER = /description|particulars?|item[\s-]*name|work[\s-]*description/i;
+
+const normalizeQtyMatchKey = (value: unknown) => {
+    const raw = String(value ?? '').trim().toLowerCase().replace(/^(\d+)\.0+$/, '$1');
+    return raw.replace(/[^a-z0-9]+/g, ' ').trim();
+};
+
+const parseExcelQty = (value: unknown): number | null => {
+    if (value === null || value === undefined) return null;
+    const text = String(value).trim().replace(/,/g, '');
+    if (!text || text === '-') return null;
+    const num = Number(text);
+    return Number.isFinite(num) && num >= 0 ? num : null;
 };
 
 interface BillFormData {
@@ -203,6 +221,9 @@ export default function BillForm({
     const [previousAsphaltTotal, setPreviousAsphaltTotal] = useState<number>(0);
     const [tableRawInputs, setTableRawInputs] = useState<Record<string, string>>({});
     const [isAbstractExpanded, setIsAbstractExpanded] = useState<boolean>(false);
+    const [qtyUploading, setQtyUploading] = useState(false);
+    const [qtyUploadStatus, setQtyUploadStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+    const qtyFileInputRef = useRef<HTMLInputElement>(null);
     const [isExcessSavingExpanded, setIsExcessSavingExpanded] = useState<boolean>(false);
     const [isWorkWiseExpanded, setIsWorkWiseExpanded] = useState<boolean>(false);
 
@@ -799,6 +820,112 @@ export default function BillForm({
         calculateTotals(newItems);
     };
 
+    const handleQtyExcelUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+
+        setQtyUploadStatus(null);
+        setQtyUploading(true);
+        try {
+            if (file.size > 10 * 1024 * 1024) {
+                throw new Error('Excel file must be 10 MB or smaller.');
+            }
+            const XLSX = await import('xlsx');
+            const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+            const sheet = workbook.Sheets[workbook.SheetNames[0]];
+            if (!sheet) throw new Error('The Excel file contains no sheets.');
+            const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' });
+
+            let headerRowIdx = -1;
+            let qtyCol = -1;
+            let itemNoCol = -1;
+            let descCol = -1;
+            let bestScore = 0;
+            for (let r = 0; r < Math.min(rows.length, 20); r++) {
+                const row = Array.isArray(rows[r]) ? rows[r] : [];
+                const strongQty = row.findIndex(c => QTY_HEADER_STRONG.test(String(c ?? '').trim()));
+                const weakQty = strongQty >= 0 ? -1 : row.findIndex(c => QTY_HEADER_WEAK.test(String(c ?? '').trim()));
+                const score = strongQty >= 0 ? 2 : weakQty >= 0 ? 1 : 0;
+                if (score > bestScore) {
+                    bestScore = score;
+                    headerRowIdx = r;
+                    qtyCol = strongQty >= 0 ? strongQty : weakQty;
+                    itemNoCol = row.findIndex(c => ITEM_NO_HEADER.test(String(c ?? '').trim()));
+                    descCol = row.findIndex(c => DESC_HEADER.test(String(c ?? '').trim()));
+                }
+            }
+            if (qtyCol < 0) {
+                throw new Error('Could not find an "Upto Date Qty" column in the Excel file.');
+            }
+
+            const byItemNo = new Map<string, number[]>();
+            const byDesc = new Map<string, number[]>();
+            formData.items.forEach((item, idx) => {
+                const noKey = normalizeQtyMatchKey(item.itemNo);
+                if (noKey) byItemNo.set(noKey, [...(byItemNo.get(noKey) || []), idx]);
+                const descKey = normalizeQtyMatchKey(item.description);
+                if (descKey) byDesc.set(descKey, [...(byDesc.get(descKey) || []), idx]);
+            });
+
+            const matched = new Map<number, number>();
+            let qtyRows = 0;
+            let unmatched = 0;
+            let positionalIdx = 0;
+            for (let r = headerRowIdx + 1; r < rows.length; r++) {
+                const row = Array.isArray(rows[r]) ? rows[r] : [];
+                const qty = parseExcelQty(row[qtyCol]);
+                if (qty === null) continue;
+                qtyRows++;
+                const currentPositionalIdx = positionalIdx++;
+                const noKey = itemNoCol >= 0 ? normalizeQtyMatchKey(row[itemNoCol]) : '';
+                const descKey = descCol >= 0 ? normalizeQtyMatchKey(row[descCol]) : '';
+                let idx = noKey ? byItemNo.get(noKey)?.[0] : undefined;
+                if (idx === undefined && descKey) idx = byDesc.get(descKey)?.[0];
+                if (idx === undefined && itemNoCol < 0 && descCol < 0 && currentPositionalIdx < formData.items.length) {
+                    idx = currentPositionalIdx;
+                }
+                if (idx === undefined) {
+                    unmatched++;
+                    continue;
+                }
+                matched.set(idx, qty);
+            }
+            if (qtyRows === 0) {
+                throw new Error('No numeric Upto Date Qty values found in the Excel file.');
+            }
+            if (matched.size === 0) {
+                throw new Error('No rows matched the line items. Include an "Item No." or "Description" column to match quantities.');
+            }
+
+            const updatedItems = formData.items.map((item, idx) => {
+                if (!matched.has(idx)) return item;
+                const quantity = matched.get(idx)!;
+                const uptoDateAmount = parseFloat((quantity * item.partRate).toFixed(2));
+                const toBePaidAmount = parseFloat((uptoDateAmount - item.previousPaidAmount).toFixed(2));
+                return { ...item, quantity, uptoDateAmount, toBePaidAmount };
+            });
+            setTableRawInputs((prev) => {
+                const next = { ...prev };
+                Object.keys(next).forEach(k => { if (k.endsWith('-quantity')) delete next[k]; });
+                return next;
+            });
+            setFormData((prev) => ({ ...prev, items: updatedItems }));
+            calculateTotals(updatedItems);
+            setQtyUploadStatus({
+                type: 'success',
+                message: `Updated Upto Date Qty for ${matched.size} of ${formData.items.length} items from ${file.name}.${unmatched > 0 ? ` ${unmatched} row(s) could not be matched.` : ''}`,
+            });
+        } catch (error) {
+            setQtyUploadStatus({
+                type: 'error',
+                message: error instanceof Error ? error.message : 'Failed to read the Excel file.',
+            });
+        } finally {
+            setQtyUploading(false);
+        }
+    };
+
     const handleAsphaltFlagChange = (index: number, checked: boolean) => {
         const newItems = [...formData.items];
         newItems[index] = { ...newItems[index], considerForAsphalt: checked };
@@ -1227,6 +1354,23 @@ export default function BillForm({
                         )}
                         {formData.items && formData.items.length > 0 && (
                             <>
+                                <input
+                                    ref={qtyFileInputRef}
+                                    type="file"
+                                    accept=".xlsx,.xls,.csv"
+                                    onChange={handleQtyExcelUpload}
+                                    className="hidden"
+                                />
+                                <button
+                                    type="button"
+                                    disabled={qtyUploading}
+                                    onClick={() => qtyFileInputRef.current?.click()}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-xs font-bold rounded-xl transition-colors cursor-pointer border border-emerald-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    title="Upload Excel to fill Upto Date Qty"
+                                >
+                                    {qtyUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                                    {qtyUploading ? 'Uploading...' : 'Upload Upto Date Qty'}
+                                </button>
                                 <button
                                     type="button"
                                     onClick={() => downloadPraisaWorkOrderExcel(formData.items, 'WorkOrder.xls')}
@@ -1268,6 +1412,20 @@ export default function BillForm({
                         )}
                     </div>
                 </div>
+                {qtyUploadStatus && (
+                    <div className={`mx-4 mt-3 sm:mx-6 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${qtyUploadStatus.type === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
+                        {qtyUploadStatus.type === 'error' ? <AlertCircle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
+                        <span className="flex-1">{qtyUploadStatus.message}</span>
+                        <button
+                            type="button"
+                            onClick={() => setQtyUploadStatus(null)}
+                            className="shrink-0 p-0.5 rounded hover:bg-black/5 cursor-pointer"
+                            aria-label="Dismiss upload message"
+                        >
+                            <X className="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+                )}
                 <div className="p-4 sm:p-6">
                     <div className="overflow-x-auto border border-emerald-300 rounded-xl shadow-2xs">
                     <table className="excel-table">
