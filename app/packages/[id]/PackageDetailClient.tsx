@@ -622,6 +622,13 @@ export default function PackageDetailClient({
     const [activeTab, setActiveTab] = useState<PackageTab>('Package');
     const [loading, setLoading] = useState(false);
 
+    useEffect(() => {
+        const tab = new URLSearchParams(window.location.search).get('tab');
+        if (tab && (PACKAGE_TABS as readonly string[]).includes(tab)) {
+            setActiveTab(tab as PackageTab);
+        }
+    }, []);
+
     // Toast notification state
     const [toast, setToast] = useState<{ visible: boolean; type: 'success' | 'error'; message: string }>({
         visible: false,
@@ -2332,7 +2339,12 @@ export default function PackageDetailClient({
                         type="button"
                         role="tab"
                         aria-selected={activeTab === tab}
-                        onClick={() => setActiveTab(tab)}
+                        onClick={() => {
+                            setActiveTab(tab);
+                            const url = new URL(window.location.href);
+                            url.searchParams.set('tab', tab);
+                            window.history.replaceState({}, '', url.toString());
+                        }}
                         className={`shrink-0 px-3.5 py-2 text-xs font-bold rounded-t-xl border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                             activeTab === tab
                                 ? 'border-emerald-600 text-emerald-800 bg-emerald-50'
