@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import dbConnect from '@/lib/db';
 import DTP from '@/models/DTP';
 import Package from '@/models/Package';
@@ -14,9 +15,10 @@ export async function POST(req: Request) {
         const dtp = await DTP.create(body);
         if (dtp.tsId && dtp.tenderAmount) {
             await Tender.updateMany(
-                { packageId: dtp.tsId, $or: [{ estimatedAmount: { $exists: false } }, { estimatedAmount: null }] },
+                { packageId: dtp.tsId },
                 { $set: { estimatedAmount: Number(dtp.tenderAmount) } }
             );
+            revalidateTag(`package-detail:${dtp.tsId}`);
         }
         return NextResponse.json({ success: true, data: dtp }, { status: 201 });
     } catch (error) {

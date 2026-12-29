@@ -3194,7 +3194,7 @@ export default function PackageDetailClient({
                                             <tr>
                                                 <td className="excel-label">Tender Amount</td>
                                                 <td className="excel-value font-mono font-bold text-emerald-800">
-                                                    ₹{(displayTender.estimatedAmount || dtp?.tenderAmount) ? Number(displayTender.estimatedAmount || dtp?.tenderAmount).toLocaleString('en-IN') : '-'}
+                                                    ₹{(dtp?.tenderAmount || displayTender.estimatedAmount) ? Number(dtp?.tenderAmount || displayTender.estimatedAmount).toLocaleString('en-IN') : '-'}
                                                 </td>
                                                 <td className="excel-label">Above / Below %</td>
                                                 <td className="excel-value font-mono">

@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import dbConnect from '@/lib/db';
 import DTP from '@/models/DTP';
 import Package from '@/models/Package';
@@ -28,9 +29,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         if (!dtp) return NextResponse.json({ success: false, error: 'DTP not found' }, { status: 404 });
         if (dtp.tsId && dtp.tenderAmount) {
             await Tender.updateMany(
-                { packageId: dtp.tsId, $or: [{ estimatedAmount: { $exists: false } }, { estimatedAmount: null }] },
+                { packageId: dtp.tsId },
                 { $set: { estimatedAmount: Number(dtp.tenderAmount) } }
             );
+            revalidateTag(`package-detail:${dtp.tsId}`);
         }
         return NextResponse.json({ success: true, data: dtp });
     } catch (error) {
@@ -44,6 +46,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     try {
         const deleted = await DTP.findByIdAndDelete(id);
         if (!deleted) return NextResponse.json({ success: false, error: 'DTP not found' }, { status: 404 });
+        if (deleted.tsId) revalidateTag(`package-detail:${deleted.tsId}`);
         return NextResponse.json({ success: true, data: {} });
     } catch (error) {
         return NextResponse.json({ success: false, error: 'Failed to delete DTP' }, { status: 400 });
