@@ -9,6 +9,8 @@ export interface IDepositRefund extends Document {
     applicationRef?: string;
     applicationDate?: Date;
     actualCompletionDate?: Date;
+    releasableOn?: Date;
+    releasedOn?: Date;
     bankName?: string;
     fdrNumber?: string;
     fdrDate?: Date;
@@ -28,6 +30,8 @@ const DepositRefundSchema: Schema = new Schema({
     applicationRef: { type: String },
     applicationDate: { type: Date },
     actualCompletionDate: { type: Date },
+    releasableOn: { type: Date },
+    releasedOn: { type: Date },
     bankName: { type: String },
     fdrNumber: { type: String },
     fdrDate: { type: Date },

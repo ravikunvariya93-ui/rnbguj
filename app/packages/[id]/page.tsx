@@ -1,4 +1,6 @@
 import dbConnect from '@/lib/db';
+import mongoose from 'mongoose';
+import { unstable_cache } from 'next/cache';
 import Package from '@/models/Package';
 import ApprovedWork from '@/models/ApprovedWork';
 import DTP from '@/models/DTP';
@@ -42,11 +44,6 @@ interface RefLeanDoc {
     _id: LeanId;
     [key: string]: unknown;
 }
-interface WorkOrderBrief {
-    agreementYear?: string;
-    agreementNo?: string;
-    [key: string]: unknown;
-}
 type DetailProps = ComponentProps<typeof PackageDetailClient>;
 
 function serialize<T>(obj: T): T {
@@ -83,21 +80,158 @@ function serialize<T>(obj: T): T {
     return clean(sanitized) as T;
 }
 
+function sortBills<T extends Record<string, unknown>>(bills: T[]): T[] {
+    return [...bills].sort((a, b) => {
+        const ta = a.billDate ? new Date(a.billDate as string | Date).getTime() : 0;
+        const tb = b.billDate ? new Date(b.billDate as string | Date).getTime() : 0;
+        return (ta - tb) || ((Number(a.runningBillNumber) || 0) - (Number(b.runningBillNumber) || 0));
+    });
+}
+
+function toMaxAgreementMap(rows: unknown): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const row of (rows as { _id?: string; max?: number }[]) || []) {
+        if (row && row._id) out[row._id] = Number(row.max) || 0;
+    }
+    return out;
+}
+
+const maxAgreementPipeline = [
+    { $match: { notRequired: { $ne: true }, agreementYear: { $nin: [null, ''] }, agreementNo: { $nin: [null, ''] } } },
+    { $addFields: { __num: { $convert: { input: '$agreementNo', to: 'int', onError: null, onNull: null } } } },
+    { $match: { __num: { $ne: null } } },
+    { $group: { _id: '$agreementYear', max: { $max: '$__num' } } },
+];
+
+const loadPackageDetail = unstable_cache(
+    async (id: string) => {
+        await dbConnect();
+        const oid = new mongoose.Types.ObjectId(id);
+
+        const [
+            pkg,
+            approvedWorks,
+            dtp,
+            tenders,
+            excessProposals,
+            timeLimitProposals,
+            depositRefunds,
+            tenderChainRows,
+            maxAgreementRows,
+        ] = await Promise.all([
+            Package.findById(id).populate('works.workId').lean() as unknown as Promise<PkgLeanDoc | null>,
+            ApprovedWork.find({})
+                .select('workName subDivision workType budgetHead jobNumberAmount approvalYear jobNumberApprovalDate')
+                .lean() as unknown as Promise<WorkNameDoc[]>,
+            DTP.findOne({ tsId: oid } as unknown as Parameters<typeof DTP.findOne>[0]).lean() as unknown as Promise<RefLeanDoc | null>,
+            Tender.find({ packageId: oid } as unknown as Parameters<typeof Tender.find>[0]).sort({ trialNo: -1 }).lean() as unknown as Promise<TenderLeanDoc[]>,
+            ExcessProposal.find({ packageId: oid } as unknown as Parameters<typeof ExcessProposal.find>[0])
+                .sort({ proposalDate: -1, createdAt: -1 })
+                .lean() as unknown as Promise<RefLeanDoc[]>,
+            TimeLimitProposal.find({ packageId: oid } as unknown as Parameters<typeof TimeLimitProposal.find>[0])
+                .sort({ proposalDate: -1, createdAt: -1 })
+                .lean() as unknown as Promise<RefLeanDoc[]>,
+            DepositRefund.find({ packageId: oid } as unknown as Parameters<typeof DepositRefund.find>[0])
+                .sort({ orderDate: -1, createdAt: -1 })
+                .lean() as unknown as Promise<RefLeanDoc[]>,
+            // Resolve latest non-cancelled tender + approval/LOA/BOQ/workOrder/bills in one round-trip.
+            Tender.aggregate([
+                { $match: { packageId: oid, cancelled: { $ne: true } } },
+                { $sort: { trialNo: -1 } },
+                { $limit: 1 },
+                { $lookup: { from: Approval.collection.name, localField: '_id', foreignField: 'tenderId', as: '__approval' } },
+                { $lookup: { from: LOA.collection.name, localField: '_id', foreignField: 'tenderId', as: '__loa' } },
+                { $lookup: { from: BOQ.collection.name, localField: '_id', foreignField: 'tenderId', as: '__boq' } },
+                {
+                    $addFields: {
+                        __approval: { $arrayElemAt: ['$__approval', 0] },
+                        __loa: { $arrayElemAt: ['$__loa', 0] },
+                        __boq: { $arrayElemAt: ['$__boq', 0] },
+                    },
+                },
+                { $lookup: { from: WorkOrder.collection.name, localField: '__loa._id', foreignField: 'loaId', as: '__workOrder' } },
+                { $addFields: { __workOrder: { $arrayElemAt: ['$__workOrder', 0] } } },
+                { $lookup: { from: Bill.collection.name, localField: '__workOrder._id', foreignField: 'workOrderId', as: '__bills' } },
+            ]),
+            WorkOrder.aggregate(maxAgreementPipeline),
+        ]);
+
+        if (!pkg) return null;
+
+        const chainRow = (tenderChainRows as Record<string, unknown>[])[0];
+        let tender: Record<string, unknown> | null = null;
+        let approval: RefLeanDoc | null = null;
+        let loa: RefLeanDoc | null = null;
+        let boq: RefLeanDoc | null = null;
+        let workOrder: RefLeanDoc | null = null;
+        let bills: RefLeanDoc[] = [];
+        if (chainRow) {
+            const { __approval, __loa, __boq, __workOrder, __bills, ...tenderDoc } = chainRow;
+            tender = tenderDoc;
+            approval = (__approval as RefLeanDoc | undefined) || null;
+            loa = (__loa as RefLeanDoc | undefined) || null;
+            boq = (__boq as RefLeanDoc | undefined) || null;
+            workOrder = (__workOrder as RefLeanDoc | undefined) || null;
+            bills = sortBills((__bills as RefLeanDoc[] | undefined) || []);
+        }
+
+        return {
+            pkg,
+            approvedWorks,
+            dtp,
+            tenders,
+            excessProposals,
+            timeLimitProposals,
+            depositRefunds,
+            tender,
+            approval,
+            loa,
+            boq,
+            workOrder,
+            bills,
+            maxAgreementNos: toMaxAgreementMap(maxAgreementRows),
+        };
+    },
+    ['package-detail:v1'],
+    { revalidate: 15 },
+);
+
 export default async function PackageDetailPage({ params }: { params: Promise<{ id: string }> }) {
     await dbConnect();
     const session = await auth();
     const auditorSubDivision = getScopedSubDivision(session?.user);
-    const isAuditor = auditorSubDivision !== null;
 
     const { id } = await params;
+    if (!mongoose.isValidObjectId(id)) notFound();
 
-    const pkg = await Package.findById(id).populate('works.workId').lean() as unknown as PkgLeanDoc | null;
-    if (!pkg) notFound();
+    const [data, scopedWorks] = await Promise.all([
+        loadPackageDetail(id),
+        auditorSubDivision
+            ? ApprovedWork.find({ subDivision: auditorSubDivision }).select('workName').lean() as unknown as Promise<WorkNameDoc[]>
+            : Promise.resolve(null as WorkNameDoc[] | null),
+    ]);
+
+    if (!data) notFound();
+    const {
+        pkg,
+        approvedWorks,
+        dtp,
+        tenders,
+        excessProposals,
+        timeLimitProposals,
+        depositRefunds,
+        tender,
+        approval,
+        loa,
+        boq,
+        workOrder,
+        bills,
+        maxAgreementNos,
+    } = data;
 
     // Auditor access check: verify package belongs to auditor's sub-division
-    if (isAuditor && auditorSubDivision) {
-        const worksInAuditorSubDiv = await ApprovedWork.find({ subDivision: auditorSubDivision }).select('workName').lean();
-        const workNames = new Set(worksInAuditorSubDiv.map((aw) => (aw.workName || '').toLowerCase().trim()));
+    if (auditorSubDivision) {
+        const workNames = new Set((scopedWorks || []).map((aw) => (aw.workName || '').toLowerCase().trim()));
         const pkgSubDiv = (pkg.subDivision || '').toLowerCase().trim();
         const hasMatchingWork = (pkg.works || []).some((w: WorkNameDoc) => workNames.has((w.workName || '').toLowerCase().trim()));
         const isAllowed = pkgSubDiv === auditorSubDivision.toLowerCase().trim() || hasMatchingWork;
@@ -118,63 +252,6 @@ export default async function PackageDetailPage({ params }: { params: Promise<{ 
                     </div>
                 </div>
             );
-        }
-    }
-
-    // Everything below only depends on pkg._id, so run it in one round-trip stage.
-    const [
-        approvedWorks,
-        dtp,
-        tenders,
-        excessProposals,
-        timeLimitProposals,
-        depositRefunds,
-        allWorkOrders,
-    ] = await Promise.all([
-        ApprovedWork.find({})
-            .select('workName subDivision workType budgetHead jobNumberAmount approvalYear jobNumberApprovalDate')
-            .lean() as unknown as Promise<WorkNameDoc[]>,
-        DTP.findOne({ tsId: pkg._id }).lean() as unknown as Promise<RefLeanDoc | null>,
-        Tender.find({ packageId: pkg._id }).sort({ trialNo: -1 }).lean() as unknown as Promise<TenderLeanDoc[]>,
-        ExcessProposal.find({ packageId: pkg._id })
-            .sort({ proposalDate: -1, createdAt: -1 })
-            .lean() as unknown as Promise<RefLeanDoc[]>,
-        TimeLimitProposal.find({ packageId: pkg._id })
-            .sort({ proposalDate: -1, createdAt: -1 })
-            .lean() as unknown as Promise<RefLeanDoc[]>,
-        DepositRefund.find({ packageId: pkg._id })
-            .sort({ orderDate: -1, createdAt: -1 })
-            .lean() as unknown as Promise<RefLeanDoc[]>,
-        WorkOrder.find({ notRequired: { $ne: true } }, 'agreementYear agreementNo').lean() as unknown as Promise<WorkOrderBrief[]>,
-    ]);
-
-    // Tender — linked to Package._id (latest non-cancelled)
-    const tender = tenders.find(t => !t.cancelled) || null;
-
-    // Approval + LOA + BOQ
-    const [approval, loa, boq] = tender
-        ? await Promise.all([
-            Approval.findOne({ tenderId: tender._id }).lean() as unknown as RefLeanDoc | null,
-            LOA.findOne({ tenderId: tender._id }).lean() as unknown as RefLeanDoc | null,
-            BOQ.findOne({ tenderId: tender._id }).lean() as unknown as RefLeanDoc | null,
-        ])
-        : [null, null, null];
-
-    // WorkOrder
-    const workOrder = loa ? await WorkOrder.findOne({ loaId: loa._id }).lean() as unknown as RefLeanDoc | null : null;
-
-    // Bills
-    const bills = workOrder
-        ? await Bill.find({ workOrderId: workOrder._id })
-            .sort({ billDate: 1, runningBillNumber: 1 }).lean() as unknown as RefLeanDoc[]
-        : [];
-    const maxAgreementNos: Record<string, number> = {};
-    for (const wo of allWorkOrders) {
-        if (wo.agreementYear && wo.agreementNo) {
-            const num = parseInt(wo.agreementNo, 10);
-            if (!isNaN(num)) {
-                maxAgreementNos[wo.agreementYear] = Math.max(maxAgreementNos[wo.agreementYear] || 0, num);
-            }
         }
     }
 

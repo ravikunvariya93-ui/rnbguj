@@ -48,6 +48,8 @@ export async function POST(req: NextRequest) {
             applicationRef?: string;
             applicationDate?: Date;
             actualCompletionDate?: Date;
+            releasableOn?: Date;
+            releasedOn?: Date;
             bankName?: string;
             fdrNumber?: string;
             fdrDate?: Date;
@@ -63,6 +65,8 @@ export async function POST(req: NextRequest) {
             applicationRef: body.applicationRef || undefined,
             applicationDate: body.applicationDate ? new Date(body.applicationDate) : undefined,
             actualCompletionDate: body.actualCompletionDate ? new Date(body.actualCompletionDate) : undefined,
+            releasableOn: body.releasableOn ? new Date(body.releasableOn) : undefined,
+            releasedOn: body.releasedOn ? new Date(body.releasedOn) : undefined,
             bankName: body.bankName || undefined,
             fdrNumber: body.fdrNumber || undefined,
             fdrDate: body.fdrDate ? new Date(body.fdrDate) : undefined,

@@ -10,6 +10,7 @@
     "db:backup": "node scripts/backup_database.mjs",
     "db:restore": "node scripts/restore_database.mjs",
     "db:indexes": "node scripts/ensure_indexes.mjs",
+    "db:seed-access": "node scripts/ensure_access_seed.mjs",
     "db:seed-f1": "node scripts/seed-f1.mjs"
   },
   "dependencies": {

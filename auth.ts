@@ -7,7 +7,6 @@ import Role from '@/models/Role';
 import Jurisdiction from '@/models/Jurisdiction';
 import { authConfig } from './auth.config';
 import { ROLE_SEED_MAP } from '@/lib/access';
-import { ensureAccessSeeded } from '@/lib/accessServer';
 
 const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
 
@@ -28,7 +27,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         
         if (user && user.password && (await bcrypt.compare(credentials.password as string, user.password as string))) {
           // Resolve display label + module access from the Role master (seeded fallback).
-          await ensureAccessSeeded();
           // One-time migration: legacy users store a single `role` string.
           let roleKeys = (user as unknown as { roles?: string[] }).roles;
           if (!Array.isArray(roleKeys) || roleKeys.length === 0) {

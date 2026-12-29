@@ -1,4 +1,6 @@
 import dbConnect from '@/lib/db';
+import mongoose from 'mongoose';
+import { unstable_cache } from 'next/cache';
 import ApprovedWork from '@/models/ApprovedWork';
 import TechnicalSanction from '@/models/TechnicalSanction';
 import Package from '@/models/Package';
@@ -47,11 +49,6 @@ interface RefLeanDoc {
     _id: LeanId;
     [key: string]: unknown;
 }
-interface WorkOrderBrief {
-    agreementYear?: string;
-    agreementNo?: string;
-    [key: string]: unknown;
-}
 
 function serialize<T>(obj: T): T {
     if (obj === null || obj === undefined) return obj;
@@ -72,108 +69,184 @@ function serialize<T>(obj: T): T {
 
 type DetailProps = Parameters<typeof ApprovedWorkDetailClient>[0];
 
+function normalizeName(s: string | null | undefined) {
+    return (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function escapeRegex(s: string) {
+    return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function sortBills<T extends Record<string, unknown>>(bills: T[]): T[] {
+    return [...bills].sort((a, b) => {
+        const ta = a.billDate ? new Date(a.billDate as string | Date).getTime() : 0;
+        const tb = b.billDate ? new Date(b.billDate as string | Date).getTime() : 0;
+        return (ta - tb) || ((Number(a.runningBillNumber) || 0) - (Number(b.runningBillNumber) || 0));
+    });
+}
+
+function toMaxAgreementMap(rows: unknown): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const row of (rows as { _id?: string; max?: number }[]) || []) {
+        if (row && row._id) out[row._id] = Number(row.max) || 0;
+    }
+    return out;
+}
+
+const maxAgreementPipeline = [
+    { $match: { notRequired: { $ne: true }, agreementYear: { $nin: [null, ''] }, agreementNo: { $nin: [null, ''] } } },
+    { $addFields: { __num: { $convert: { input: '$agreementNo', to: 'int', onError: null, onNull: null } } } },
+    { $match: { __num: { $ne: null } } },
+    { $group: { _id: '$agreementYear', max: { $max: '$__num' } } },
+];
+
+const loadApprovedWorkDetail = unstable_cache(
+    async (id: string) => {
+        await dbConnect();
+        const work = await ApprovedWork.findById(id).lean() as unknown as WorkLeanDoc | null;
+        if (!work) return null;
+
+        const workNameNorm = normalizeName(work.workName);
+        const pattern = workNameNorm
+            ? '^' + workNameNorm.split(' ').map(escapeRegex).join('\\s+') + '\\s*$'
+            : null;
+
+        const linkedRoadQuery = work.f1
+            ? { $or: [{ f1: work.f1 }, { approvedWork: work._id }] }
+            : { approvedWork: work._id };
+
+        const [linkedRoadDoc, linkedF1Doc, tsDoc, pkgChainRows, maxAgreementRows] = await Promise.all([
+            RuralRoad.findOne(linkedRoadQuery)
+                .select('name fromVillage toVillage hasSurvey featureCount taluka')
+                .lean()
+                .catch(() => null),
+            work.f1
+                ? F1.findById(work.f1)
+                    .select('roadName roadNumber taluka districtName roadCategory lengthKm savedVillages')
+                    .lean()
+                    .catch(() => null)
+                : Promise.resolve(null),
+            pattern
+                ? TechnicalSanction.findOne({ workName: { $regex: pattern, $options: 'i' } })
+                    .select('_id workName tsNumber tsDate tsAmount tsAuthority dateSendingTS remarks')
+                    .lean()
+                    .catch(() => null)
+                : Promise.resolve(null),
+            // Package -> DTP / latest Tender -> Approval + LOA -> WorkOrder -> Bills in one round-trip.
+            pattern
+                ? Package.aggregate([
+                    { $match: { 'works.workName': { $regex: pattern, $options: 'i' } } },
+                    { $limit: 1 },
+                    { $lookup: { from: DTP.collection.name, localField: '_id', foreignField: 'tsId', as: '__dtp' } },
+                    { $addFields: { __dtp: { $arrayElemAt: ['$__dtp', 0] } } },
+                    {
+                        $lookup: {
+                            from: Tender.collection.name,
+                            let: { pid: '$_id' },
+                            pipeline: [
+                                { $match: { $expr: { $eq: ['$packageId', '$$pid'] }, cancelled: { $ne: true } } },
+                                { $sort: { trialNo: -1 } },
+                                { $limit: 1 },
+                                { $lookup: { from: Approval.collection.name, localField: '_id', foreignField: 'tenderId', as: '__approval' } },
+                                { $lookup: { from: LOA.collection.name, localField: '_id', foreignField: 'tenderId', as: '__loa' } },
+                                {
+                                    $addFields: {
+                                        __approval: { $arrayElemAt: ['$__approval', 0] },
+                                        __loa: { $arrayElemAt: ['$__loa', 0] },
+                                    },
+                                },
+                            ],
+                            as: '__tenderArr',
+                        },
+                    },
+                    { $addFields: { __tender: { $arrayElemAt: ['$__tenderArr', 0] } } },
+                    { $lookup: { from: WorkOrder.collection.name, localField: '__tender.__loa._id', foreignField: 'loaId', as: '__workOrderArr' } },
+                    { $addFields: { __workOrder: { $arrayElemAt: ['$__workOrderArr', 0] } } },
+                    { $lookup: { from: Bill.collection.name, localField: '__workOrder._id', foreignField: 'workOrderId', as: '__bills' } },
+                ])
+                : Promise.resolve([]),
+            WorkOrder.aggregate(maxAgreementPipeline),
+        ]);
+
+        const linkedRoad = linkedRoadDoc ? {
+            _id: linkedRoadDoc._id.toString(),
+            name: linkedRoadDoc.name,
+            fromVillage: linkedRoadDoc.fromVillage,
+            toVillage: linkedRoadDoc.toVillage,
+            hasSurvey: Boolean(linkedRoadDoc.hasSurvey),
+            featureCount: linkedRoadDoc.featureCount || 0,
+        } : null;
+
+        const linkedF1 = linkedF1Doc ? {
+            _id: linkedF1Doc._id.toString(),
+            roadName: linkedF1Doc.roadName || '',
+            roadNumber: linkedF1Doc.roadNumber || '',
+            taluka: linkedF1Doc.taluka || '',
+            districtName: linkedF1Doc.districtName || '',
+            roadCategory: linkedF1Doc.roadCategory || '',
+            lengthKm: Number(linkedF1Doc.lengthKm) || 0,
+            savedVillages: Array.isArray(linkedF1Doc.savedVillages) ? linkedF1Doc.savedVillages.map(String) : [],
+        } : null;
+
+        const ts = (tsDoc as unknown as TSLeanDoc | null) || null;
+
+        let pkg: PkgLeanDoc | null = null;
+        let dtp: RefLeanDoc | null = null;
+        let tender: TenderLeanDoc | null = null;
+        let approval: RefLeanDoc | null = null;
+        let loa: RefLeanDoc | null = null;
+        let workOrder: RefLeanDoc | null = null;
+        let bills: RefLeanDoc[] = [];
+
+        const chainRow = (pkgChainRows as Record<string, unknown>[])[0];
+        if (chainRow) {
+            const { __dtp, __tenderArr, __tender, __workOrderArr, __workOrder, __bills, ...pkgDoc } = chainRow;
+            pkg = pkgDoc as unknown as PkgLeanDoc;
+            dtp = (__dtp as RefLeanDoc | undefined) || null;
+            const tenderRaw = __tender as Record<string, unknown> | undefined;
+            if (tenderRaw) {
+                const { __approval, __loa, ...tenderDoc } = tenderRaw;
+                tender = tenderDoc as unknown as TenderLeanDoc;
+                approval = (__approval as RefLeanDoc | undefined) || null;
+                loa = (__loa as RefLeanDoc | undefined) || null;
+            }
+            workOrder = (__workOrder as RefLeanDoc | undefined) || null;
+            bills = sortBills((__bills as RefLeanDoc[] | undefined) || []);
+        }
+
+        return {
+            work,
+            ts,
+            pkg,
+            dtp,
+            tender,
+            approval,
+            loa,
+            workOrder,
+            bills,
+            maxAgreementNos: toMaxAgreementMap(maxAgreementRows),
+            linkedRoad,
+            linkedF1,
+        };
+    },
+    ['approved-work-detail:v1'],
+    { revalidate: 15 },
+);
+
 export default async function ApprovedWorkDetailPage({ params }: { params: Promise<{ id: string }> }) {
     await dbConnect();
-    const { id } = await params;
-
-    const work = await ApprovedWork.findById(id).lean() as unknown as WorkLeanDoc | null;
-    if (!work) notFound();
-
-    const linkedRoadQuery = work.f1
-        ? { $or: [{ f1: work.f1 }, { approvedWork: work._id }] }
-        : { approvedWork: work._id };
-    const linkedRoadDoc = await RuralRoad.findOne(linkedRoadQuery)
-        .select('name fromVillage toVillage hasSurvey featureCount taluka')
-        .lean()
-        .catch(() => null);
-    const linkedRoad = linkedRoadDoc ? {
-        _id: linkedRoadDoc._id.toString(),
-        name: linkedRoadDoc.name,
-        fromVillage: linkedRoadDoc.fromVillage,
-        toVillage: linkedRoadDoc.toVillage,
-        hasSurvey: Boolean(linkedRoadDoc.hasSurvey),
-        featureCount: linkedRoadDoc.featureCount || 0,
-    } : null;
-
-    const [linkedF1Doc, f1Options] = await Promise.all([
-        work.f1
-            ? F1.findById(work.f1)
-                .select('roadName roadNumber taluka districtName roadCategory lengthKm savedVillages')
-                .lean()
-                .catch(() => null)
-            : Promise.resolve(null),
-        getF1SelectOptions(),
-    ]);
-    const linkedF1 = linkedF1Doc ? {
-        _id: linkedF1Doc._id.toString(),
-        roadName: linkedF1Doc.roadName || '',
-        roadNumber: linkedF1Doc.roadNumber || '',
-        taluka: linkedF1Doc.taluka || '',
-        districtName: linkedF1Doc.districtName || '',
-        roadCategory: linkedF1Doc.roadCategory || '',
-        lengthKm: Number(linkedF1Doc.lengthKm) || 0,
-        savedVillages: Array.isArray(linkedF1Doc.savedVillages) ? linkedF1Doc.savedVillages.map(String) : [],
-    } : null;
-
     const session = await auth();
-    const canWriteRegistry = await canWriteRoadRegistry(session);
+    const { id } = await params;
+    if (!mongoose.isValidObjectId(id)) notFound();
 
-    const normalize = (s: string | null | undefined) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    const workNameNorm = normalize(work.workName);
-
-    // TS + Package are independent; load projected documents in parallel.
-    const [allTS, allPackages] = await Promise.all([
-        TechnicalSanction.find({})
-            .select('_id workName tsNumber tsDate tsAmount tsAuthority dateSendingTS remarks')
-            .lean() as unknown as Promise<TSLeanDoc[]>,
-        Package.find({})
-            .select('packageName subDivision dtpConsultant works')
-            .lean() as unknown as Promise<PkgLeanDoc[]>,
+    const [data, f1Options, canWriteRegistry] = await Promise.all([
+        loadApprovedWorkDetail(id),
+        getF1SelectOptions(),
+        canWriteRoadRegistry(session),
     ]);
 
-    // TS — name-match
-    const ts = allTS.find((t: TSLeanDoc) => normalize(t.workName) === workNameNorm) || null;
-
-    // Package — contains this work name
-    const pkg = allPackages.find((p: PkgLeanDoc) =>
-        p.works?.some((w: PkgWorkEntry) => normalize(w.workName) === workNameNorm)
-    ) || null;
-
-    // DTP / Tender / agreement numbers only depend on pkg, so batch them.
-    const [dtp, tender, allWorkOrders] = await Promise.all([
-        pkg ? DTP.findOne({ tsId: pkg._id }).lean() as unknown as Promise<RefLeanDoc | null> : Promise.resolve(null),
-        pkg
-            ? Tender.findOne({ packageId: pkg._id, cancelled: { $ne: true } })
-                .sort({ trialNo: -1 }).lean() as unknown as Promise<TenderLeanDoc | null>
-            : Promise.resolve(null),
-        WorkOrder.find({ notRequired: { $ne: true } }, 'agreementYear agreementNo').lean() as unknown as Promise<WorkOrderBrief[]>,
-    ]);
-
-    // Approval + LOA
-    const [approval, loa] = tender
-        ? await Promise.all([
-            Approval.findOne({ tenderId: tender._id }).lean() as unknown as RefLeanDoc | null,
-            LOA.findOne({ tenderId: tender._id }).lean() as unknown as RefLeanDoc | null,
-        ])
-        : [null, null];
-
-    // WorkOrder
-    const workOrder = loa ? await WorkOrder.findOne({ loaId: loa._id }).lean() as unknown as RefLeanDoc | null : null;
-
-    // Bills
-    const bills = workOrder
-        ? await Bill.find({ workOrderId: workOrder._id })
-            .sort({ billDate: 1, runningBillNumber: 1 }).lean() as unknown as RefLeanDoc[]
-        : [];
-    const maxAgreementNos: Record<string, number> = {};
-    for (const wo of allWorkOrders) {
-        if (wo.agreementYear && wo.agreementNo) {
-            const num = parseInt(wo.agreementNo, 10);
-            if (!isNaN(num)) {
-                maxAgreementNos[wo.agreementYear] = Math.max(maxAgreementNos[wo.agreementYear] || 0, num);
-            }
-        }
-    }
+    if (!data) notFound();
+    const { work, ts, pkg, dtp, tender, approval, loa, workOrder, bills, maxAgreementNos, linkedRoad, linkedF1 } = data;
 
     return (
         <ApprovedWorkDetailClient

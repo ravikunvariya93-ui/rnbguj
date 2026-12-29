@@ -9,13 +9,72 @@ import {
     Receipt, Eye, AlertCircle, ClipboardCheck,
     FileSpreadsheet, Upload, CreditCard, TrendingUp, Clock
 } from 'lucide-react';
-import { parseDateStr, formatDate, formatDateForInput, formatShortDate } from '@/lib/dateUtils';
+import { parseDateStr, formatDate, formatDateForInput, formatShortDate, getISTCalendar } from '@/lib/dateUtils';
 import SearchableSelect from '@/components/SearchableSelect';
 import BillForm from '@/components/BillForm';
 import ProgressSection from '@/components/ProgressSection';
 
 const blobViewUrl = (url?: string) =>
     url && url.startsWith('http') ? `/api/blob?url=${encodeURIComponent(url)}` : url || '#';
+
+const formatInputDateIST = (d: Date | string | number | null | undefined): string => {
+    if (!d) return '';
+    const date = new Date(d);
+    if (isNaN(date.getTime())) return '';
+    const { year, month, day } = getISTCalendar(date);
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+};
+
+const addDaysInputDateIST = (d: Date | string | number | null | undefined, days: number): string => {
+    if (!d) return '';
+    const date = new Date(d);
+    return isNaN(date.getTime()) ? '' : formatInputDateIST(new Date(date.getTime() + days * 86400000));
+};
+
+const formatDisplayDateIST = (d: Date | string | number | null | undefined): string => {
+    if (!d) return '-';
+    const date = new Date(d);
+    return isNaN(date.getTime()) ? '-' : date.toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' });
+};
+
+const DEPOSIT_REFUND_TYPES = [
+    'Security Deposit',
+    'Additional SD',
+    'Security Deposit deducted from bills',
+    'Free Maintenance Deposit',
+    'Asphalt Deposit',
+    'Core Sample Deposit',
+    'TPI',
+    'Time Limit Deposit',
+    'Testing Charges',
+    'Other Deposit',
+    'Other Deposit 2',
+    'Excess / Extra Items',
+    'Administrative Approval',
+    'Withheld Deposit',
+] as const;
+
+type DepositRefundType = (typeof DEPOSIT_REFUND_TYPES)[number];
+
+const WORK_ORDER_REFUND_FIELD: Partial<Record<DepositRefundType, keyof WorkOrderDoc>> = {
+    'Security Deposit': 'securityDepositAmount',
+    'Additional SD': 'additionalSecurityDepositAmount',
+};
+
+const BILL_REFUND_FIELD: Partial<Record<DepositRefundType, keyof BillRef>> = {
+    'Security Deposit deducted from bills': 'securityDeposit',
+    'Free Maintenance Deposit': 'freeMaintenanceDeposit',
+    'Asphalt Deposit': 'asphaltDeposit',
+    'Core Sample Deposit': 'coreSampleDeposit',
+    'TPI': 'tpi',
+    'Time Limit Deposit': 'timeLimitDeposit',
+    'Testing Charges': 'testingCharges',
+    'Other Deposit': 'otherDeposit',
+    'Other Deposit 2': 'otherDeposit2',
+    'Excess / Extra Items': 'excessExtraAmount',
+    'Administrative Approval': 'adminApprovalAmount',
+    'Withheld Deposit': 'withheldDeposit',
+};
 
 const PACKAGE_TABS = ['Package', 'DTP', 'Tender', 'Approval', 'LOA', 'Work Order', 'Progress', 'BOQ', 'Bills', 'Proposals', 'Refund'] as const;
 type PackageTab = (typeof PACKAGE_TABS)[number];
@@ -184,6 +243,21 @@ interface BillRef {
     grossAmount?: number | string;
     totalDeduction?: number | string;
     netPaidAmount?: number | string;
+    securityDeposit?: number | string;
+    freeMaintenanceDeposit?: number | string;
+    asphaltDeposit?: number | string;
+    coreSampleDeposit?: number | string;
+    tpi?: number | string;
+    esmp?: number | string;
+    timeLimitDeposit?: number | string;
+    testingCharges?: number | string;
+    otherDeposit?: number | string;
+    otherDepositLabel?: string;
+    otherDeposit2?: number | string;
+    otherDeposit2Label?: string;
+    excessExtraAmount?: number | string;
+    adminApprovalAmount?: number | string;
+    withheldDeposit?: number | string;
 }
 
 interface ExcessProposalDoc {
@@ -218,6 +292,8 @@ interface DepositRefundDoc {
     applicationRef?: string;
     applicationDate?: string;
     actualCompletionDate?: string;
+    releasableOn?: string;
+    releasedOn?: string;
     bankName?: string;
     fdrNumber?: string;
     fdrDate?: string;
@@ -376,12 +452,14 @@ interface AdditionalSdFormState {
     applicationRef?: string;
     applicationDate?: string;
     actualCompletionDate?: string;
+    releasableOn?: string;
+    releasedOn?: string;
+    asdType?: string;
     bankName?: string;
     fdrNumber?: string;
     fdrDate?: string;
     amount?: number | string;
     status?: string;
-    remarks?: string;
 }
 
 interface BoqFormState {
@@ -452,16 +530,18 @@ export default function PackageDetailClient({
 
     const [additionalSdForm, setAdditionalSdForm] = useState<AdditionalSdFormState>({
         orderNo: '',
-        orderDate: '',
+        orderDate: formatInputDateIST(new Date()),
         applicationRef: '',
         applicationDate: '',
         actualCompletionDate: '',
+        releasableOn: '',
+        releasedOn: '',
+        asdType: '',
         bankName: '',
         fdrNumber: '',
         fdrDate: '',
         amount: '',
         status: 'Pending',
-        remarks: '',
     });
 
     // Excess Proposal modal states
@@ -801,7 +881,7 @@ export default function PackageDetailClient({
     }, [pkgForm.works, approvedWorks, editingSection]);
 
     // Toggle Edit Modes
-    const handleStartEdit = (section: SectionType, noticeIndex?: number | 'new') => {
+    const handleStartEdit = (section: SectionType, noticeIndex?: number | 'new', refundType?: string) => {
         setEditingSection(section);
         if (section === 'package') {
             fetchAvailableWorks();
@@ -911,28 +991,44 @@ export default function PackageDetailClient({
                 potakaNo: workOrder?.potakaNo || '',
             });
         } else if (section === 'depositRefund') {
-            const finalBill = bills?.find((b) => b.billType === 'Final' || b.actualCompletionDate);
-            const defActualDate = finalBill?.actualCompletionDate
-                ? formatDateForInput(finalBill.actualCompletionDate)
-                : (workOrder?.stipulatedCompletionDate ? formatDateForInput(workOrder.stipulatedCompletionDate) : '');
+            const selectedType = refundType || 'Additional SD';
+            const refund = depositRefunds.find((dr) => dr.refundType === selectedType) || null;
+            if (selectedType !== 'Additional SD') {
+                setAdditionalSdForm({
+                    _id: refund?._id || undefined,
+                    packageId: packageId,
+                    workOrderId: workOrder?._id || undefined,
+                    refundType: selectedType,
+                    orderNo: refund?.orderNo || '',
+                    orderDate: formatInputDateIST(new Date()),
+                    releasableOn: formatInputDateIST(refund?.releasableOn),
+                    releasedOn: formatInputDateIST(refund?.releasedOn),
+                    amount: refund?.amount ?? '',
+                    status: refund?.status || 'Pending',
+                });
+            } else {
+                const finalBill = bills?.find((b) => b.billType === 'Final');
 
-            setAdditionalSdForm({
-                _id: additionalSdRefund?._id || undefined,
-                packageId: packageId,
-                workOrderId: workOrder?._id || undefined,
-                refundType: 'Additional SD',
-                orderNo: additionalSdRefund?.orderNo || '219',
-                orderDate: additionalSdRefund?.orderDate ? formatDateForInput(additionalSdRefund.orderDate) : formatDateForInput(new Date()),
-                applicationRef: additionalSdRefund?.applicationRef || (tender?.contractorName ? `${tender.contractorName} ની અરજી` : ''),
-                applicationDate: additionalSdRefund?.applicationDate ? formatDateForInput(additionalSdRefund.applicationDate) : '',
-                actualCompletionDate: additionalSdRefund?.actualCompletionDate ? formatDateForInput(additionalSdRefund.actualCompletionDate) : defActualDate,
-                bankName: additionalSdRefund?.bankName || workOrder?.additionalSecurityDepositBankName || '',
-                fdrNumber: additionalSdRefund?.fdrNumber || workOrder?.additionalSecurityDepositNumber || '',
-                fdrDate: additionalSdRefund?.fdrDate ? formatDateForInput(additionalSdRefund.fdrDate) : (workOrder?.additionalSecurityDepositDate ? formatDateForInput(workOrder.additionalSecurityDepositDate) : ''),
-                amount: additionalSdRefund?.amount !== undefined && additionalSdRefund?.amount !== null ? additionalSdRefund.amount : (workOrder?.additionalSecurityDepositAmount || ''),
-                status: additionalSdRefund?.status || 'Pending',
-                remarks: additionalSdRefund?.remarks || '',
-            });
+                setAdditionalSdForm({
+                    _id: additionalSdRefund?._id || undefined,
+                    packageId: packageId,
+                    workOrderId: workOrder?._id || undefined,
+                    refundType: 'Additional SD',
+                    orderNo: additionalSdRefund?.orderNo || '219',
+                    orderDate: formatInputDateIST(new Date()),
+                    applicationRef: additionalSdRefund?.applicationRef || (tender?.contractorName ? `${tender.contractorName} ની અરજી` : ''),
+                    applicationDate: formatInputDateIST(additionalSdRefund?.applicationDate),
+                    actualCompletionDate: formatInputDateIST(finalBill?.actualCompletionDate),
+                    releasableOn: formatInputDateIST(additionalSdRefund?.releasableOn) || addDaysInputDateIST(finalBill?.actualCompletionDate, 28),
+                    releasedOn: formatInputDateIST(additionalSdRefund?.releasedOn),
+                    asdType: workOrder?.additionalSecurityDepositType || '',
+                    bankName: workOrder?.additionalSecurityDepositBankName || '',
+                    fdrNumber: workOrder?.additionalSecurityDepositNumber || '',
+                    fdrDate: formatInputDateIST(workOrder?.additionalSecurityDepositDate),
+                    amount: workOrder?.additionalSecurityDepositAmount !== undefined && workOrder?.additionalSecurityDepositAmount !== null ? workOrder.additionalSecurityDepositAmount : '',
+                    status: additionalSdRefund?.status || 'Pending',
+                });
+            }
         } else if (section === 'loaNotice') {
             const existingNotices = Array.isArray(loa?.notices) ? loa.notices : [];
             if (noticeIndex === undefined || noticeIndex === 'new') {
@@ -962,11 +1058,13 @@ export default function PackageDetailClient({
                 ...additionalSdForm,
                 packageId,
                 workOrderId: workOrder?._id || undefined,
-                refundType: 'Additional SD',
+                refundType: additionalSdForm.refundType || 'Additional SD',
             };
             if (payload.orderDate) payload.orderDate = parseDateStr(payload.orderDate)?.toISOString() || payload.orderDate;
             if (payload.applicationDate) payload.applicationDate = parseDateStr(payload.applicationDate)?.toISOString() || payload.applicationDate;
             if (payload.actualCompletionDate) payload.actualCompletionDate = parseDateStr(payload.actualCompletionDate)?.toISOString() || payload.actualCompletionDate;
+            if (payload.releasableOn) payload.releasableOn = parseDateStr(payload.releasableOn)?.toISOString() || payload.releasableOn;
+            if (payload.releasedOn) payload.releasedOn = parseDateStr(payload.releasedOn)?.toISOString() || payload.releasedOn;
             if (payload.fdrDate) payload.fdrDate = parseDateStr(payload.fdrDate)?.toISOString() || payload.fdrDate;
             if (payload.amount !== undefined && payload.amount !== '') payload.amount = Number(payload.amount);
 
@@ -978,7 +1076,7 @@ export default function PackageDetailClient({
             const result = await res.json();
             if (!result.success) throw new Error(result.error || 'Failed to save Deposit Refund details.');
 
-            showToast('success', 'Additional SD Refund details saved successfully!');
+            showToast('success', `${payload.refundType} Refund details saved successfully!`);
             setEditingSection(null);
             router.refresh();
         } catch (err: unknown) {
@@ -4421,41 +4519,17 @@ export default function PackageDetailClient({
                     <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
                             <h3 className="font-bold text-slate-800">Deposit Refund</h3>
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                additionalSdRefund?.status === 'Refunded'
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : additionalSdRefund?.status === 'Order Generated'
-                                    ? 'bg-blue-100 text-blue-800'
-                                    : 'bg-amber-100 text-amber-800'
-                            }`}>
-                                {additionalSdRefund?.status === 'Refunded' ? '✅ Refunded' : additionalSdRefund?.status === 'Order Generated' ? '📄 Order Generated' : '⏳ Pending'}
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
+                                {DEPOSIT_REFUND_TYPES.length} Refund Types
                             </span>
-                            {Number(workOrder?.additionalSecurityDepositAmount || 0) > 0 && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
-                                    Additional SD: ₹{Number(workOrder.additionalSecurityDepositAmount).toLocaleString('en-IN')}
-                                </span>
-                            )}
                         </div>
-
-                        {editingSection !== 'depositRefund' && (
-                            <button
-                                onClick={() => handleStartEdit('depositRefund')}
-                                className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100 px-3 py-1.5 rounded-lg border border-emerald-200 transition-all cursor-pointer"
-                            >
-                                {additionalSdRefund ? (
-                                    <><Edit2 className="w-3.5 h-3.5" /> Modify Additional SD Refund</>
-                                ) : (
-                                    <><Plus className="w-3.5 h-3.5" /> Add Additional SD Refund</>
-                                )}
-                            </button>
-                        )}
                     </div>
 
                     <div className="p-4 sm:p-6">
                         {editingSection === 'depositRefund' ? (
                             <form onSubmit={handleSaveAdditionalSdRefund} className="space-y-4">
                                 <div className="p-3 bg-emerald-100/60 border border-emerald-200 rounded-xl">
-                                    <h4 className="text-xs font-bold text-emerald-950 uppercase tracking-wider mb-3">Additional SD Refund Parameters</h4>
+                                    <h4 className="text-xs font-bold text-emerald-950 uppercase tracking-wider mb-3">{additionalSdForm.refundType || 'Additional SD'} Refund Parameters</h4>
                                     
                                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
                                         <div>
@@ -4480,6 +4554,111 @@ export default function PackageDetailClient({
                                         </div>
 
                                         <div>
+                                            <label className="block font-bold text-slate-700 mb-1">Releasable on</label>
+                                            <input
+                                                type="date"
+                                                value={additionalSdForm.releasableOn}
+                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, releasableOn: e.target.value }))}
+                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block font-bold text-slate-700 mb-1">Released on</label>
+                                            <input
+                                                type="date"
+                                                value={additionalSdForm.releasedOn}
+                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, releasedOn: e.target.value }))}
+                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                            />
+                                        </div>
+
+                                        {(additionalSdForm.refundType || 'Additional SD') === 'Additional SD' && (
+                                            <>
+                                        <div>
+                                            <label className="block font-bold text-slate-700 mb-1">Contractor's Application Date</label>
+                                            <input
+                                                type="date"
+                                                value={additionalSdForm.applicationDate}
+                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, applicationDate: e.target.value }))}
+                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block font-bold text-slate-700 mb-1">Actual Completion Date</label>
+                                            <input
+                                                type="date"
+                                                readOnly
+                                                value={additionalSdForm.actualCompletionDate}
+                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 cursor-not-allowed focus:outline-none"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block font-bold text-slate-700 mb-1">ASD Type</label>
+                                            <input
+                                                type="text"
+                                                readOnly
+                                                value={additionalSdForm.asdType}
+                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 cursor-not-allowed focus:outline-none"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block font-bold text-slate-700 mb-1">Bank Name</label>
+                                            <input
+                                                type="text"
+                                                readOnly
+                                                value={additionalSdForm.bankName}
+                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 cursor-not-allowed focus:outline-none"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block font-bold text-slate-700 mb-1">FDR / BG Number</label>
+                                            <input
+                                                type="text"
+                                                readOnly
+                                                value={additionalSdForm.fdrNumber}
+                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-600 cursor-not-allowed focus:outline-none"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block font-bold text-slate-700 mb-1">FDR Issue Date</label>
+                                            <input
+                                                type="date"
+                                                readOnly
+                                                value={additionalSdForm.fdrDate}
+                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 cursor-not-allowed focus:outline-none"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block font-bold text-slate-700 mb-1">FDR Amount (₹)</label>
+                                            <input
+                                                type="number"
+                                                readOnly
+                                                value={additionalSdForm.amount}
+                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-600 text-right cursor-not-allowed focus:outline-none"
+                                            />
+                                        </div>
+                                            </>
+                                        )}
+                                        {(additionalSdForm.refundType || 'Additional SD') !== 'Additional SD' && (
+                                            <>
+                                        <div>
+                                            <label className="block font-bold text-slate-700 mb-1">Amount (₹)</label>
+                                            <input
+                                                type="number"
+                                                placeholder="e.g. 10000"
+                                                value={additionalSdForm.amount}
+                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, amount: e.target.value }))}
+                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-slate-800 text-right focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                            />
+                                        </div>
+                                        <div>
                                             <label className="block font-bold text-slate-700 mb-1">Status</label>
                                             <select
                                                 value={additionalSdForm.status}
@@ -4491,87 +4670,8 @@ export default function PackageDetailClient({
                                                 <option value="Refunded">Refunded</option>
                                             </select>
                                         </div>
-
-                                        <div className="sm:col-span-2">
-                                            <label className="block font-bold text-slate-700 mb-1">Contractor Application Reference (વંચાણે લીધા)</label>
-                                            <input
-                                                type="text"
-                                                placeholder="e.g. હરપાલસિંહ અમરસિંહ સરવૈયા ની અરજી"
-                                                value={additionalSdForm.applicationRef}
-                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, applicationRef: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">Actual Completion Date</label>
-                                            <input
-                                                type="date"
-                                                value={additionalSdForm.actualCompletionDate}
-                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, actualCompletionDate: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">Bank Name</label>
-                                            <select
-                                                value={additionalSdForm.bankName}
-                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, bankName: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                            >
-                                                <option value="">-- Select Bank --</option>
-                                                {banks.map((b) => (
-                                                    <option key={b._id || b.name} value={b.name}>{b.name}</option>
-                                                ))}
-                                                {additionalSdForm.bankName && !banks.some((b) => b.name === additionalSdForm.bankName) && (
-                                                    <option value={additionalSdForm.bankName}>{additionalSdForm.bankName}</option>
-                                                )}
-                                            </select>
-                                        </div>
-
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">FDR / BG Number</label>
-                                            <input
-                                                type="text"
-                                                placeholder="e.g. 01360IBG25000003"
-                                                value={additionalSdForm.fdrNumber}
-                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, fdrNumber: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">FDR Issue Date</label>
-                                            <input
-                                                type="date"
-                                                value={additionalSdForm.fdrDate}
-                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, fdrDate: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">FDR Amount (₹)</label>
-                                            <input
-                                                type="number"
-                                                placeholder="e.g. 225000"
-                                                value={additionalSdForm.amount}
-                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, amount: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-slate-800 text-right focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                            />
-                                        </div>
-
-                                        <div className="sm:col-span-2 md:col-span-2">
-                                            <label className="block font-bold text-slate-700 mb-1">Remarks</label>
-                                            <input
-                                                type="text"
-                                                placeholder="Optional notes or reference..."
-                                                value={additionalSdForm.remarks}
-                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, remarks: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                            />
-                                        </div>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
 
@@ -4583,105 +4683,120 @@ export default function PackageDetailClient({
                                 </div>
                             </form>
                         ) : (
-                            <div className="space-y-4">
-                                {/* Additional SD Refund Card */}
+                            <div className="space-y-3">
                                 <div className="bg-white border border-emerald-200 rounded-xl overflow-x-auto shadow-2xs">
-                                    <div className="px-4 py-2.5 bg-emerald-100/70 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
-                                        <div className="flex items-center gap-2">
-                                            <Receipt className="w-4 h-4 text-emerald-800" />
-                                            <span className="text-xs font-bold text-emerald-950 uppercase tracking-wider">Additional Security Deposit (SD) Refund</span>
-                                        </div>
-                                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                                            additionalSdRefund?.status === 'Refunded'
-                                                ? 'bg-emerald-100 text-emerald-800'
-                                                : additionalSdRefund?.status === 'Order Generated'
-                                                ? 'bg-blue-100 text-blue-800'
-                                                : 'bg-amber-100 text-amber-800'
-                                        }`}>
-                                            {additionalSdRefund?.status || 'Pending'}
-                                        </span>
-                                    </div>
-
-                                    <div className="p-4">
-                                        <div className="overflow-x-auto">
-                                            <table className="excel-table mb-3">
-                                                <tbody>
-                                                    <tr>
-                                                        <td className="excel-label w-[20%]">FDR Bank Name</td>
-                                                        <td className="excel-value w-[30%]">{additionalSdRefund?.bankName || workOrder?.additionalSecurityDepositBankName || '-'}</td>
-                                                        <td className="excel-label w-[20%]">FDR / BG Number</td>
-                                                        <td className="excel-value font-mono w-[30%]">{additionalSdRefund?.fdrNumber || workOrder?.additionalSecurityDepositNumber || '-'}</td>
+                                    <table className="w-full text-xs border-collapse">
+                                        <thead>
+                                            <tr className="bg-emerald-100/70 text-emerald-950 uppercase tracking-wider text-[10px]">
+                                                <th className="px-3 py-2 text-left font-bold border-b border-emerald-200 w-10">#</th>
+                                                <th className="px-3 py-2 text-left font-bold border-b border-emerald-200 min-w-[190px]">Refund Type</th>
+                                                <th className="px-3 py-2 text-left font-bold border-b border-emerald-200">Details</th>
+                                                <th className="px-3 py-2 text-right font-bold border-b border-emerald-200 min-w-[110px]">Amount</th>
+                                                <th className="px-3 py-2 text-center font-bold border-b border-emerald-200 min-w-[110px]">Releasable on</th>
+                                                <th className="px-3 py-2 text-center font-bold border-b border-emerald-200 min-w-[110px]">Released on</th>
+                                                <th className="px-3 py-2 text-center font-bold border-b border-emerald-200 min-w-[110px]">Status</th>
+                                                <th className="px-3 py-2 text-right font-bold border-b border-emerald-200 min-w-[130px]">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {DEPOSIT_REFUND_TYPES.map((type, idx) => {
+                                                const refund = depositRefunds.find((dr) => dr.refundType === type) || null;
+                                                const isAdditionalSd = type === 'Additional SD';
+                                                const workOrderKey = WORK_ORDER_REFUND_FIELD[type];
+                                                const billKey = BILL_REFUND_FIELD[type];
+                                                const derivedAmount = billKey
+                                                    ? bills.reduce((sum, b) => sum + Number(b[billKey] || 0), 0)
+                                                    : (workOrderKey ? Number(workOrder?.[workOrderKey] || 0) : 0);
+                                                const amount = derivedAmount > 0 ? derivedAmount : refund?.amount;
+                                                const status = refund?.status || 'Pending';
+                                                const finalBill = bills?.find((b) => b.billType === 'Final');
+                                                const finalCompletionDate = formatDisplayDateIST(finalBill?.actualCompletionDate);
+                                                const issueDate = formatDisplayDateIST(workOrder?.additionalSecurityDepositDate);
+                                                const orderDate = formatDisplayDateIST(refund?.orderDate);
+                                                const applicationDate = formatDisplayDateIST(refund?.applicationDate);
+                                                const releasableOn = formatDisplayDateIST(
+                                                    refund?.releasableOn ?? (finalCompletionDate !== '-' ? addDaysInputDateIST(finalBill?.actualCompletionDate, 28) : null)
+                                                );
+                                                const releasedOn = formatDisplayDateIST(refund?.releasedOn);
+                                                const contributingBills = billKey ? bills.filter((b) => Number(b[billKey] || 0) > 0) : [];
+                                                const billDetails = contributingBills
+                                                    .map((b) => `${b.billType === 'Final' ? 'Final' : `RB ${b.runningBillNumber ?? ''}`}: ₹${Number(b[billKey as keyof BillRef] || 0).toLocaleString('en-IN')}`)
+                                                    .join(' | ');
+                                                const customLabel = type === 'Other Deposit'
+                                                    ? bills.find((b) => b.otherDepositLabel && b.otherDepositLabel !== 'Other Deposit')?.otherDepositLabel
+                                                    : type === 'Other Deposit 2'
+                                                    ? bills.find((b) => b.otherDeposit2Label && b.otherDeposit2Label !== 'Other Deposit 2')?.otherDeposit2Label
+                                                    : undefined;
+                                                const securityDepositIssueDate = formatDisplayDateIST(workOrder?.securityDepositDate);
+                                                const details = isAdditionalSd
+                                                    ? [
+                                                        workOrder?.additionalSecurityDepositType && `Type: ${workOrder.additionalSecurityDepositType}`,
+                                                        workOrder?.additionalSecurityDepositBankName && `Bank: ${workOrder.additionalSecurityDepositBankName}`,
+                                                        workOrder?.additionalSecurityDepositNumber && `FDR/BG: ${workOrder.additionalSecurityDepositNumber}`,
+                                                        issueDate !== '-' && `Issue: ${issueDate}`,
+                                                        refund?.orderNo && `Order: ${refund.orderNo}`,
+                                                        orderDate !== '-' && `Order Date: ${orderDate}`,
+                                                        applicationDate !== '-' && `Application: ${applicationDate}`,
+                                                        finalCompletionDate !== '-' && `Completion: ${finalCompletionDate}`,
+                                                    ].filter(Boolean).join(' | ')
+                                                    : type === 'Security Deposit'
+                                                    ? [
+                                                        workOrder?.securityDepositType && `Type: ${workOrder.securityDepositType}`,
+                                                        workOrder?.securityDepositBankName && `Bank: ${workOrder.securityDepositBankName}`,
+                                                        workOrder?.securityDepositNumber && `No: ${workOrder.securityDepositNumber}`,
+                                                        securityDepositIssueDate !== '-' && `Issue: ${securityDepositIssueDate}`,
+                                                        refund?.orderNo && `Order: ${refund.orderNo}`,
+                                                        orderDate !== '-' && `Order Date: ${orderDate}`,
+                                                    ].filter(Boolean).join(' | ')
+                                                    : [customLabel, billDetails, refund?.orderNo && `Order: ${refund.orderNo}`, orderDate !== '-' && `Order Date: ${orderDate}`].filter(Boolean).join(' | ');
+                                                return (
+                                                    <tr key={type} className="border-b border-slate-100 last:border-b-0 hover:bg-emerald-50/40">
+                                                        <td className="px-3 py-2 text-slate-500">{idx + 1}</td>
+                                                        <td className="px-3 py-2 font-semibold text-slate-800">{type}</td>
+                                                        <td className="px-3 py-2 text-slate-600">{details || '-'}</td>
+                                                        <td className="px-3 py-2 text-right font-mono font-bold text-emerald-900">
+                                                            {amount !== undefined && amount !== null && amount !== '' ? `₹${Number(amount).toLocaleString('en-IN')}` : '-'}
+                                                        </td>
+                                                        <td className="px-3 py-2 text-center">{releasableOn}</td>
+                                                        <td className="px-3 py-2 text-center">{releasedOn}</td>
+                                                        <td className="px-3 py-2 text-center">
+                                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                                                status === 'Refunded'
+                                                                    ? 'bg-emerald-100 text-emerald-800'
+                                                                    : status === 'Order Generated'
+                                                                    ? 'bg-blue-100 text-blue-800'
+                                                                    : 'bg-amber-100 text-amber-800'
+                                                            }`}>{status}</span>
+                                                        </td>
+                                                        <td className="px-3 py-2 text-right whitespace-nowrap">
+                                                            <div className="inline-flex items-center gap-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleStartEdit('depositRefund', undefined, type)}
+                                                                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 px-2 py-1 rounded-lg border border-emerald-200 cursor-pointer"
+                                                                >
+                                                                    <Edit2 className="w-3 h-3" /> {refund ? 'Edit' : 'Add'}
+                                                                </button>
+                                                                {isAdditionalSd && (
+                                                                    <Link
+                                                                        href={`/packages/${packageId}/print-additional-sd`}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-2 py-1 rounded-lg cursor-pointer"
+                                                                    >
+                                                                        <Printer className="w-3 h-3" /> Print
+                                                                    </Link>
+                                                                )}
+                                                            </div>
+                                                        </td>
                                                     </tr>
-                                                    <tr>
-                                                        <td className="excel-label">FDR Issue Date</td>
-                                                        <td className="excel-value">
-                                                            {additionalSdRefund?.fdrDate
-                                                                ? new Date(additionalSdRefund.fdrDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })
-                                                                : (workOrder?.additionalSecurityDepositDate ? new Date(workOrder.additionalSecurityDepositDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-')}
-                                                        </td>
-                                                        <td className="excel-label">Additional SD Amount</td>
-                                                        <td className="excel-value font-mono font-bold text-emerald-900">
-                                                            ₹{Number(additionalSdRefund?.amount !== undefined ? additionalSdRefund.amount : (workOrder?.additionalSecurityDepositAmount || 0)).toLocaleString('en-IN')}
-                                                        </td>
-                                                    </tr>
-                                                    <tr>
-                                                        <td className="excel-label">Work Order Start Date</td>
-                                                        <td className="excel-value">
-                                                            {workOrder?.timeLimitStartsFrom
-                                                                ? new Date(workOrder.timeLimitStartsFrom).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })
-                                                                : (workOrder?.workOrderDate ? new Date(workOrder.workOrderDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-')}
-                                                        </td>
-                                                        <td className="excel-label">Stipulated Completion Date</td>
-                                                        <td className="excel-value">
-                                                            {workOrder?.stipulatedCompletionDate ? new Date(workOrder.stipulatedCompletionDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}
-                                                        </td>
-                                                    </tr>
-                                                    <tr>
-                                                        <td className="excel-label">Actual Completion Date</td>
-                                                        <td className="excel-value font-semibold text-slate-800">
-                                                            {additionalSdRefund?.actualCompletionDate
-                                                                ? new Date(additionalSdRefund.actualCompletionDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })
-                                                                : (bills?.find((b) => b.billType === 'Final' || b.actualCompletionDate)?.actualCompletionDate
-                                                                    ? new Date(bills.find((b) => b.billType === 'Final' || b.actualCompletionDate)!.actualCompletionDate as string).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })
-                                                                    : 'Not Recorded')}
-                                                        </td>
-                                                        <td className="excel-label">Refund Order No & Date</td>
-                                                        <td className="excel-value font-mono">
-                                                            {additionalSdRefund?.orderNo ? `No: ${additionalSdRefund.orderNo}` : '-'} &nbsp;|&nbsp; {additionalSdRefund?.orderDate ? new Date(additionalSdRefund.orderDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}
-                                                        </td>
-                                                    </tr>
-                                                    {additionalSdRefund?.applicationRef && (
-                                                        <tr>
-                                                            <td className="excel-label">Contractor Application</td>
-                                                            <td className="excel-value" colSpan={3}>{additionalSdRefund.applicationRef}</td>
-                                                        </tr>
-                                                    )}
-                                                </tbody>
-                                            </table>
-                                        </div>
-
-                                        <div className="bg-emerald-50/80 border border-emerald-200 p-3 rounded-xl text-xs text-slate-700 leading-relaxed mb-3">
-                                            <strong>ℹ️ ITB Clause 34.1(B) Rule:</strong> ટેન્ડરના આઇ.ટી.બી. કલોઝ નં.૩૪.૧(બી) મુજબ કામ પૂર્ણ થયાનાં ૨૮ દિવસ પછી રજુ કરેલ એડીશનલ પર્ફોમન્સ સિકયોરીટી ડીપોઝીટ પેટે રજુ કરેલ એફ.ડી.આર. પરત કરવાની રહે છે.
-                                        </div>
-
-                                        <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-slate-100">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleStartEdit('depositRefund')}
-                                                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 px-3.5 py-2 rounded-xl transition-all cursor-pointer"
-                                            >
-                                                <Edit2 className="w-3.5 h-3.5 text-slate-500" /> Edit Refund Details
-                                            </button>
-                                            <Link
-                                                href={`/packages/${packageId}/print-additional-sd`}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-4 py-2 rounded-xl transition-all shadow-xs cursor-pointer"
-                                            >
-                                                <Printer className="w-4 h-4" /> Print Additional SD Order / Export to Word (.doc)
-                                            </Link>
-                                        </div>
-                                    </div>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div className="bg-emerald-50/80 border border-emerald-200 p-3 rounded-xl text-xs text-slate-700 leading-relaxed">
+                                    <strong>ℹ️ ITB Clause 34.1(B) Rule:</strong> ટેન્ડરના આઇ.ટી.બી. કલોઝ નં.૩૪.૧(બી) મુજબ કામ પૂર્ણ થયાનાં ૨૮ દિવસ પછી રજુ કરેલ એડીશનલ પર્ફોમન્સ સિકયોરીટી ડીપોઝીટ પેટે રજુ કરેલ એફ.ડી.આર. પરત કરવાની રહે છે.
                                 </div>
                             </div>
                         )}

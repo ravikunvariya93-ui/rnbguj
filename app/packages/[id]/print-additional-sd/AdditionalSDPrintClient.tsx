@@ -43,6 +43,7 @@ interface AdditionalSDAgency {
 interface AdditionalSDRefund {
     orderNo?: string;
     orderDate?: string;
+    applicationDate?: string;
     actualCompletionDate?: string;
     bankName?: string;
     fdrNumber?: string;
@@ -161,6 +162,7 @@ export default function AdditionalSDPrintClient({
 
     const contractorName = tender?.contractorName || agency?.name || 'ઇજારદારશ્રી';
     const packageName = packageData?.packageName || tender?.packageName || 'સદર કામ';
+    const applicationDateFormatted = formatDateToOutput(depositRefund?.applicationDate || depositRefund?.orderDate || new Date());
 
     const startDate = workOrder?.timeLimitStartsFrom || workOrder?.workOrderDate || loa?.acceptanceLetterDate;
     const startDateFormatted = formatDateToOutput(startDate);
@@ -264,7 +266,7 @@ export default function AdditionalSDPrintClient({
                     <div style={{ marginBottom: '14px', fontSize: '15px', lineHeight: '1.6' }}>
                         <div style={{ fontWeight: 'bold', textDecoration: 'underline', marginBottom: '2px' }}>વંચાણે લીધાઃ-</div>
                         <div style={{ paddingLeft: '16px' }}>
-                            (૧) {contractorName} ની અરજી
+                            (૧) {contractorName} ની તા.{applicationDateFormatted} ની અરજી
                         </div>
                     </div>
 
@@ -275,7 +277,7 @@ export default function AdditionalSDPrintClient({
                             અત્રેના વિભાગ હેઠળના <strong>{packageName}</strong> નું કામ <strong>{contractorName}</strong> ને ઇજારાથી સુપ્રત કરવામાં આવેલ હતુ. વર્કઓર્ડર મુજબ આ કામ તા.<strong>{startDateFormatted}</strong> થી શરૂ કરી <strong>{workDuration}</strong> માસની મુદ્દતમાં એટલે કે તા.<strong>{stipulatedDateFormatted}</strong> સુધીમાં પુર્ણ કરવાનું હતુ. ઇજારદારશ્રીએ આ કામ તા.<strong>{actualDateFormatted}</strong> ના રોજ પુર્ણ કરેલ છે.
                         </p>
                         <p style={{ marginTop: '10px', marginBottom: '0', textIndent: '2.5em' }}>
-                            ઇજારદારશ્રીએ તેઓના પત્રથી એડીશનલ પર્ફોમન્સ સિકયોરીટી ડીપોઝીટ પેટે રજુ કરેલ એફ.ડી.આર. પરત મળવાની માંગણી કરેલ છે. ઇજારદારશ્રીએ નીચેની વિગતે એડીશનલ પર્ફોમન્સ સિકયોરીટી ડીપોઝીટ પેટે રજુ કરેલ એફ.ડી.આર. રજુ કરેલ છે.
+                            ઇજારદારશ્રીએ તેઓના પત્રથી એડીશનલ પર્ફોમન્સ સિકયોરીટી ડીપોઝીટ પેટે રજુ કરેલ બેંક ગેરેંટી / એફ.ડી.આર. પરત મળવાની માંગણી કરેલ છે. ઇજારદારશ્રીએ નીચેની વિગતે એડીશનલ પર્ફોમન્સ સિકયોરીટી ડીપોઝીટ પેટે રજુ કરેલ બેંક ગેરેંટી / એફ.ડી.આર. રજુ કરેલ છે.
                         </p>
                     </div>
 
@@ -285,7 +287,7 @@ export default function AdditionalSDPrintClient({
                             <tr style={{ backgroundColor: '#f8fafc' }}>
                                 <th style={{ border: '1px solid black', padding: '6px 8px', textAlign: 'center', width: '50px' }}>ક્રમ</th>
                                 <th style={{ border: '1px solid black', padding: '6px 8px', textAlign: 'left' }}>બેન્‍ક નું નામ</th>
-                                <th style={{ border: '1px solid black', padding: '6px 8px', textAlign: 'center', width: '190px' }}>એફ.ડી.આર. નંબર</th>
+                                <th style={{ border: '1px solid black', padding: '6px 8px', textAlign: 'center', width: '190px' }}>બેંક ગેરેંટી / એફ.ડી.આર. નંબર</th>
                                 <th style={{ border: '1px solid black', padding: '6px 8px', textAlign: 'center', width: '120px' }}>ઇશ્યુ તારીખ</th>
                                 <th style={{ border: '1px solid black', padding: '6px 8px', textAlign: 'right', width: '130px' }}>રકમ રૂા.</th>
                             </tr>
@@ -309,7 +311,7 @@ export default function AdditionalSDPrintClient({
                     {/* ITB Clause & Order Details */}
                     <div style={{ margin: '16px 0', fontSize: '15px', lineHeight: '1.8', textAlign: 'justify' }}>
                         <p style={{ margin: '0', textIndent: '2.5em' }}>
-                            સબબ, ટેન્ડરના આઇ.ટી.બી. કલોઝ નં.૩૪.૧(બી) મુજબ કામ પૂર્ણ થયાનાં ૨૮ દિવસ પછી રજુ કરેલ એડીશનલ પર્ફોમન્સ સિકયોરીટી ડીપોઝીટ પેટે રજુ કરેલ એફ.ડી.આર. પરત કરવાની રહે છે. સદર કામ એજન્સીએ તા.<strong>{actualDateFormatted}</strong> નાં રોજ પૂર્ણ કરેલ હોય, ઉપર મુજબની એડીશનલ પર્ફોમન્સ સિકયોરીટી ડીપોઝીટ પેટે રજુ કરેલ એફ.ડી.આર. પરત કરવા હુકમ કરવામાં આવે છે.
+                            સબબ, ટેન્ડરના આઇ.ટી.બી. કલોઝ નં.૩૪.૧(બી) મુજબ એડીશનલ પર્ફોમન્સ સિકયોરીટી ડીપોઝીટ પેટે રજુ કરેલ બેંક ગેરેંટી / એફ.ડી.આર. કામ પૂર્ણ થયા બાદ પરત કરવાની રહે છે. સદર કામ એજન્સીએ તા.<strong>{actualDateFormatted}</strong> નાં રોજ પૂર્ણ કરેલ હોય, ઉપર મુજબની એડીશનલ પર્ફોમન્સ સિકયોરીટી ડીપોઝીટ પેટે રજુ કરેલ બેંક ગેરેંટી / એફ.ડી.આર. પરત કરવા હુકમ કરવામાં આવે છે.
                         </p>
                     </div>
 

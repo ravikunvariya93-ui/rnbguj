@@ -46,6 +46,9 @@ const INDEXES = {
     { keys: { committee: 1 } },
   ],
   tenders: [
+    { keys: { packageId: 1 } },
+    { keys: { packageId: 1, trialNo: -1 } },
+    { keys: { cancelled: 1 } },
     { keys: { proposalDate: 1 } },
     { keys: { tenderApprovalDate: 1 } },
     { keys: { acceptanceLetterDate: 1 } },
@@ -53,10 +56,12 @@ const INDEXES = {
     { keys: { contractorName: 1 } },
   ],
   bills: [
+    { keys: { workOrderId: 1 } },
     { keys: { billDate: 1 } },
     { keys: { createdAt: -1 } },
   ],
   workorders: [
+    { keys: { loaId: 1 } },
     { keys: { agreementYear: 1, agreementNo: 1 } },
     { keys: { notRequired: 1 } },
     { keys: { createdAt: -1 } },
@@ -68,12 +73,27 @@ const INDEXES = {
     },
   ],
   loas: [
+    { keys: { tenderId: 1 } },
     { keys: { acceptanceLetterDate: 1 } },
     { keys: { createdAt: -1 } },
   ],
-  dtps: [{ keys: { createdAt: -1 } }],
-  approvals: [{ keys: { createdAt: -1 } }],
+  boqs: [{ keys: { tenderId: 1 } }],
+  dtps: [
+    { keys: { tsId: 1 } },
+    { keys: { createdAt: -1 } },
+  ],
+  approvals: [
+    { keys: { tenderId: 1 } },
+    { keys: { createdAt: -1 } },
+  ],
   ruralroads: [
+    { keys: { approvedWork: 1 } },
+    { keys: { f1: 1 } },
+    { keys: { hasSurvey: 1 } },
+    { keys: { taluka: 1 } },
+    { keys: { subDivision: 1 } },
+    { keys: { fromVillage: 1 } },
+    { keys: { name: 1 } },
     { keys: { mobileDraftId: 1 }, options: { unique: true, sparse: true } },
   ],
 };
