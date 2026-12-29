@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import Package from '@/models/Package';
 import { parseDateStr } from '@/lib/dateUtils';
 import { withApi } from '@/lib/api/handler';
@@ -25,6 +26,7 @@ export const PUT = withApi(async (_ctx, request: Request, { params }: Ctx) => {
     }
     const pkg = await Package.findByIdAndUpdate(id, clean, { new: true, runValidators: true });
     if (!pkg) return notFound('Package not found');
+    revalidateTag(`package-detail:${id}`);
     return ok(pkg);
 });
 
@@ -34,6 +36,7 @@ export const DELETE = withApi(
         if (!isObjectId(id)) return badRequest('Invalid package id');
         const deletedPkg = await deletePackageCascade(id);
         if (!deletedPkg) return notFound('Package not found');
+        revalidateTag(`package-detail:${id}`);
         return ok({});
     },
     { roles: ['ADMIN', 'SUPERVISOR'] },

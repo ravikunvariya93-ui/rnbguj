@@ -103,8 +103,8 @@ const maxAgreementPipeline = [
     { $group: { _id: '$agreementYear', max: { $max: '$__num' } } },
 ];
 
-const loadPackageDetail = unstable_cache(
-    async (id: string) => {
+const loadPackageDetail = (id: string) => unstable_cache(
+    async () => {
         await dbConnect();
         const oid = new mongoose.Types.ObjectId(id);
 
@@ -192,9 +192,9 @@ const loadPackageDetail = unstable_cache(
             maxAgreementNos: toMaxAgreementMap(maxAgreementRows),
         };
     },
-    ['package-detail:v1'],
-    { revalidate: 15 },
-);
+        ['package-detail:v1', id],
+        { revalidate: 15, tags: [`package-detail:${id}`] },
+    )();
 
 export default async function PackageDetailPage({ params }: { params: Promise<{ id: string }> }) {
     await dbConnect();

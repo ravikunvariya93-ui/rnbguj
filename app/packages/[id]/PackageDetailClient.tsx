@@ -9,7 +9,7 @@ import {
     Receipt, Eye, AlertCircle, ClipboardCheck,
     FileSpreadsheet, Upload, CreditCard, TrendingUp, Clock
 } from 'lucide-react';
-import { parseDateStr, formatDate, formatDateForInput, formatShortDate, getISTCalendar } from '@/lib/dateUtils';
+import { parseDateStr, formatDate, formatDateForInput, formatShortDate, getISTCalendar, IST_OFFSET_MS } from '@/lib/dateUtils';
 import SearchableSelect from '@/components/SearchableSelect';
 import BillForm from '@/components/BillForm';
 import ProgressSection from '@/components/ProgressSection';
@@ -25,22 +25,57 @@ const formatInputDateIST = (d: Date | string | number | null | undefined): strin
     return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 };
 
-const addDaysInputDateIST = (d: Date | string | number | null | undefined, days: number): string => {
-    if (!d) return '';
-    const date = new Date(d);
-    return isNaN(date.getTime()) ? '' : formatInputDateIST(new Date(date.getTime() + days * 86400000));
-};
-
 const formatDisplayDateIST = (d: Date | string | number | null | undefined): string => {
     if (!d) return '-';
     const date = new Date(d);
     return isNaN(date.getTime()) ? '-' : date.toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' });
 };
 
+const addMonthsDateIST = (date: Date, months: number): Date => {
+    const { year, month, day } = getISTCalendar(date);
+    const total = year * 12 + (month - 1) + months;
+    const y = Math.floor(total / 12);
+    const m = (total % 12) + 1;
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return new Date(Date.UTC(y, m - 1, Math.min(day, lastDay)) - IST_OFFSET_MS);
+};
+
+const monsoonEndDateIST = (date: Date, count: number): Date => {
+    const { year, month, day } = getISTCalendar(date);
+    const firstMonsoonYear = (month < 9 || (month === 9 && day <= 30)) ? year : year + 1;
+    return new Date(Date.UTC(firstMonsoonYear + count - 1, 8, 30) - IST_OFFSET_MS);
+};
+
+const calculateDlpEndDateInput = (
+    completionDate: Date | string | null | undefined,
+    tenderAmount?: number | string,
+    workType?: string,
+): string => {
+    const date = completionDate ? new Date(completionDate) : null;
+    if (!date || isNaN(date.getTime())) return '';
+    const amount = Number(tenderAmount || 0);
+    const later = (a: Date, b: Date) => (a.getTime() >= b.getTime() ? a : b);
+    let end: Date;
+    if (String(workType || '').toLowerCase().includes('building')) {
+        end = later(addMonthsDateIST(date, 48), monsoonEndDateIST(date, 4));
+    } else if (amount > 10000000) {
+        end = later(addMonthsDateIST(date, 36), monsoonEndDateIST(date, 3));
+    } else if (amount > 50000) {
+        end = later(addMonthsDateIST(date, 12), monsoonEndDateIST(date, 1));
+    } else {
+        end = addMonthsDateIST(date, 3);
+    }
+    return formatInputDateIST(end);
+};
+
+const SD_BILL_COMPLETION_REFUND = 'Security Deposit deducted from Bill — 50% is releasable on Date of Completion (Actual)';
+const SD_BILL_DLP_REFUND = 'Security Deposit deducted from Bill — 50% is releasable on end of Defect Liability Period';
+
 const DEPOSIT_REFUND_TYPES = [
     'Security Deposit',
     'Additional SD',
-    'Security Deposit deducted from bills',
+    SD_BILL_COMPLETION_REFUND,
+    SD_BILL_DLP_REFUND,
     'Free Maintenance Deposit',
     'Asphalt Deposit',
     'Core Sample Deposit',
@@ -62,7 +97,8 @@ const WORK_ORDER_REFUND_FIELD: Partial<Record<DepositRefundType, keyof WorkOrder
 };
 
 const BILL_REFUND_FIELD: Partial<Record<DepositRefundType, keyof BillRef>> = {
-    'Security Deposit deducted from bills': 'securityDeposit',
+    [SD_BILL_COMPLETION_REFUND]: 'securityDeposit',
+    [SD_BILL_DLP_REFUND]: 'securityDeposit',
     'Free Maintenance Deposit': 'freeMaintenanceDeposit',
     'Asphalt Deposit': 'asphaltDeposit',
     'Core Sample Deposit': 'coreSampleDeposit',
@@ -527,6 +563,11 @@ export default function PackageDetailClient({
     const additionalSdRefund = useMemo(() => {
         return depositRefunds.find((dr) => dr.refundType === 'Additional SD') || null;
     }, [depositRefunds]);
+
+    const finalBillForRefund = useMemo(() => bills?.find((b) => b.billType === 'Final') || null, [bills]);
+    const dlpEndsOn = formatDisplayDateIST(
+        calculateDlpEndDateInput(finalBillForRefund?.actualCompletionDate, tender?.estimatedAmount ?? tender?.contractPrice, pkg?.workType)
+    );
 
     const [additionalSdForm, setAdditionalSdForm] = useState<AdditionalSdFormState>({
         orderNo: '',
@@ -993,6 +1034,7 @@ export default function PackageDetailClient({
         } else if (section === 'depositRefund') {
             const selectedType = refundType || 'Additional SD';
             const refund = depositRefunds.find((dr) => dr.refundType === selectedType) || null;
+            const finalBill = bills?.find((b) => b.billType === 'Final');
             if (selectedType !== 'Additional SD') {
                 setAdditionalSdForm({
                     _id: refund?._id || undefined,
@@ -1001,14 +1043,14 @@ export default function PackageDetailClient({
                     refundType: selectedType,
                     orderNo: refund?.orderNo || '',
                     orderDate: formatInputDateIST(new Date()),
-                    releasableOn: formatInputDateIST(refund?.releasableOn),
+                    releasableOn: selectedType === SD_BILL_DLP_REFUND
+                        ? calculateDlpEndDateInput(finalBill?.actualCompletionDate, tender?.estimatedAmount ?? tender?.contractPrice, pkg?.workType)
+                        : formatInputDateIST(finalBill?.actualCompletionDate),
                     releasedOn: formatInputDateIST(refund?.releasedOn),
                     amount: refund?.amount ?? '',
                     status: refund?.status || 'Pending',
                 });
             } else {
-                const finalBill = bills?.find((b) => b.billType === 'Final');
-
                 setAdditionalSdForm({
                     _id: additionalSdRefund?._id || undefined,
                     packageId: packageId,
@@ -1019,7 +1061,7 @@ export default function PackageDetailClient({
                     applicationRef: additionalSdRefund?.applicationRef || (tender?.contractorName ? `${tender.contractorName} ની અરજી` : ''),
                     applicationDate: formatInputDateIST(additionalSdRefund?.applicationDate),
                     actualCompletionDate: formatInputDateIST(finalBill?.actualCompletionDate),
-                    releasableOn: formatInputDateIST(additionalSdRefund?.releasableOn) || addDaysInputDateIST(finalBill?.actualCompletionDate, 28),
+                    releasableOn: formatInputDateIST(finalBill?.actualCompletionDate),
                     releasedOn: formatInputDateIST(additionalSdRefund?.releasedOn),
                     asdType: workOrder?.additionalSecurityDepositType || '',
                     bankName: workOrder?.additionalSecurityDepositBankName || '',
@@ -4523,6 +4565,14 @@ export default function PackageDetailClient({
                                 {DEPOSIT_REFUND_TYPES.length} Refund Types
                             </span>
                         </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
+                                DLP ends on: {dlpEndsOn}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
+                                FMG Period ends on: {dlpEndsOn}
+                            </span>
+                        </div>
                     </div>
 
                     <div className="p-4 sm:p-6">
@@ -4557,9 +4607,9 @@ export default function PackageDetailClient({
                                             <label className="block font-bold text-slate-700 mb-1">Releasable on</label>
                                             <input
                                                 type="date"
+                                                readOnly
                                                 value={additionalSdForm.releasableOn}
-                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, releasableOn: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 cursor-not-allowed focus:outline-none"
                                             />
                                         </div>
 
@@ -4704,8 +4754,9 @@ export default function PackageDetailClient({
                                                 const isAdditionalSd = type === 'Additional SD';
                                                 const workOrderKey = WORK_ORDER_REFUND_FIELD[type];
                                                 const billKey = BILL_REFUND_FIELD[type];
+                                                const amountFactor = type === SD_BILL_COMPLETION_REFUND || type === SD_BILL_DLP_REFUND ? 0.5 : 1;
                                                 const derivedAmount = billKey
-                                                    ? bills.reduce((sum, b) => sum + Number(b[billKey] || 0), 0)
+                                                    ? bills.reduce((sum, b) => sum + Number(b[billKey] || 0), 0) * amountFactor
                                                     : (workOrderKey ? Number(workOrder?.[workOrderKey] || 0) : 0);
                                                 const amount = derivedAmount > 0 ? derivedAmount : refund?.amount;
                                                 const status = refund?.status || 'Pending';
@@ -4714,13 +4765,10 @@ export default function PackageDetailClient({
                                                 const issueDate = formatDisplayDateIST(workOrder?.additionalSecurityDepositDate);
                                                 const orderDate = formatDisplayDateIST(refund?.orderDate);
                                                 const applicationDate = formatDisplayDateIST(refund?.applicationDate);
-                                                const releasableOn = formatDisplayDateIST(
-                                                    refund?.releasableOn ?? (finalCompletionDate !== '-' ? addDaysInputDateIST(finalBill?.actualCompletionDate, 28) : null)
-                                                );
                                                 const releasedOn = formatDisplayDateIST(refund?.releasedOn);
                                                 const contributingBills = billKey ? bills.filter((b) => Number(b[billKey] || 0) > 0) : [];
                                                 const billDetails = contributingBills
-                                                    .map((b) => `${b.billType === 'Final' ? 'Final' : `RB ${b.runningBillNumber ?? ''}`}: ₹${Number(b[billKey as keyof BillRef] || 0).toLocaleString('en-IN')}`)
+                                                    .map((b) => `${b.billType === 'Final' ? 'Final' : `RB ${b.runningBillNumber ?? ''}`}: ₹${(Number(b[billKey as keyof BillRef] || 0) * amountFactor).toLocaleString('en-IN')}`)
                                                     .join(' | ');
                                                 const customLabel = type === 'Other Deposit'
                                                     ? bills.find((b) => b.otherDepositLabel && b.otherDepositLabel !== 'Other Deposit')?.otherDepositLabel
@@ -4757,7 +4805,11 @@ export default function PackageDetailClient({
                                                         <td className="px-3 py-2 text-right font-mono font-bold text-emerald-900">
                                                             {amount !== undefined && amount !== null && amount !== '' ? `₹${Number(amount).toLocaleString('en-IN')}` : '-'}
                                                         </td>
-                                                        <td className="px-3 py-2 text-center">{releasableOn}</td>
+                                                        <td className="px-3 py-2 text-center">
+                                                            {type === SD_BILL_DLP_REFUND
+                                                                ? dlpEndsOn
+                                                                : finalCompletionDate}
+                                                        </td>
                                                         <td className="px-3 py-2 text-center">{releasedOn}</td>
                                                         <td className="px-3 py-2 text-center">
                                                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
