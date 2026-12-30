@@ -153,7 +153,7 @@ export default function AdditionalSDPrintClient({
     const rawSubDiv = packageData?.subDivision || tender?.taluka || 'તળાજા';
     const subDivisionGuj = SUBDIVISION_GUJARATI[rawSubDiv] || rawSubDiv;
 
-    const orderNoRaw = depositRefund?.orderNo || '૨૧૯';
+    const orderNoRaw = depositRefund?.orderNo || '';
     const orderNo = /^[0-9]+$/.test(orderNoRaw) ? toGujaratiDigits(orderNoRaw) : orderNoRaw;
     
     const orderDateInput = depositRefund?.orderDate || new Date();
@@ -253,7 +253,7 @@ export default function AdditionalSDPrintClient({
                             </tr>
                             <tr>
                                 <td style={{ textAlign: 'left', fontSize: '14px', paddingTop: '8px' }} colSpan={3}>
-                                    <strong>ક્રમાંક: </strong>ડીપી/મામવિ/ઓ. {subDivisionGuj}/વશી/{orderNo}/{orderYear}
+                                    <strong>ક્રમાંક: </strong>ડીપી/મામવિ/ઓ. {subDivisionGuj}/વશી/{orderNo ? `${orderNo}/` : ''}{orderYear}
                                 </td>
                                 <td style={{ textAlign: 'right', fontSize: '14px', paddingTop: '8px' }} colSpan={2}>
                                     <strong>તા.</strong>{orderDateFormatted}

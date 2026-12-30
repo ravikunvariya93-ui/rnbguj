@@ -1063,7 +1063,7 @@ export default function PackageDetailClient({
                     packageId: packageId,
                     workOrderId: workOrder?._id || undefined,
                     refundType: 'Additional SD',
-                    orderNo: additionalSdRefund?.orderNo || '219',
+                    orderNo: additionalSdRefund?.orderNo || '',
                     orderDate: formatInputDateIST(new Date()),
                     applicationRef: additionalSdRefund?.applicationRef || (tender?.contractorName ? `${tender.contractorName} ની અરજી` : ''),
                     applicationDate: formatInputDateIST(additionalSdRefund?.applicationDate),
@@ -4598,7 +4598,7 @@ export default function PackageDetailClient({
                                             <label className="block font-bold text-slate-700 mb-1">Refund Order / WS No.</label>
                                             <input
                                                 type="text"
-                                                placeholder="e.g. 219"
+                                                placeholder="Enter Refund Order / WS No."
                                                 value={additionalSdForm.orderNo}
                                                 onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, orderNo: e.target.value }))}
                                                 className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
