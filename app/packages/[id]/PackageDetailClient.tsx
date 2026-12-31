@@ -1108,7 +1108,7 @@ export default function PackageDetailClient({
                     orderNo: additionalSdRefund?.orderNo || '',
                     orderDate: formatInputDateIST(additionalSdRefund?.orderDate) || formatInputDateIST(new Date()),
                     applicationRef: additionalSdRefund?.applicationRef || (tender?.contractorName ? `${tender.contractorName} ની અરજી` : ''),
-                    applicationDate: formatInputDateIST(additionalSdRefund?.applicationDate),
+                    applicationDate: formatInputDateIST(additionalSdRefund?.applicationDate || additionalSdRefund?.orderDate) || formatInputDateIST(new Date()),
                     actualCompletionDate: formatInputDateIST(finalBill?.actualCompletionDate),
                     releasableOn: formatInputDateIST(finalBill?.actualCompletionDate),
                     releasedOn: formatInputDateIST(additionalSdRefund?.releasedOn),
@@ -1153,6 +1153,9 @@ export default function PackageDetailClient({
             };
             if (payload.orderDate) payload.orderDate = parseDateStr(payload.orderDate)?.toISOString() || payload.orderDate;
             if (payload.applicationDate) payload.applicationDate = parseDateStr(payload.applicationDate)?.toISOString() || payload.applicationDate;
+            if (payload.refundType === 'Additional SD') {
+                payload.orderDate = payload.applicationDate || payload.orderDate;
+            }
             if (payload.actualCompletionDate) payload.actualCompletionDate = parseDateStr(payload.actualCompletionDate)?.toISOString() || payload.actualCompletionDate;
             if (payload.releasableOn) payload.releasableOn = parseDateStr(payload.releasableOn)?.toISOString() || payload.releasableOn;
             if (payload.releasedOn) payload.releasedOn = parseDateStr(payload.releasedOn)?.toISOString() || payload.releasedOn;
@@ -4653,17 +4656,6 @@ export default function PackageDetailClient({
                                     />
                                 </div>
 
-                                <div className="refund-ledger__field">
-                                    <label className="refund-ledger__label" htmlFor="refund-order-date">Refund Order Date</label>
-                                    <input
-                                        id="refund-order-date"
-                                        type="date"
-                                        value={additionalSdForm.orderDate}
-                                        onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, orderDate: e.target.value }))}
-                                        className="refund-ledger__input"
-                                    />
-                                </div>
-
                                 {(additionalSdForm.refundType || 'Additional SD') === 'Additional SD' && (
                                     <div className="refund-ledger__field">
                                         <label className="refund-ledger__label" htmlFor="refund-application-date">Contractor's Application Date</label>
@@ -4679,6 +4671,17 @@ export default function PackageDetailClient({
 
                                 {(additionalSdForm.refundType || 'Additional SD') !== 'Additional SD' && (
                                     <>
+                                        <div className="refund-ledger__field">
+                                            <label className="refund-ledger__label" htmlFor="refund-order-date">Refund Order Date</label>
+                                            <input
+                                                id="refund-order-date"
+                                                type="date"
+                                                value={additionalSdForm.orderDate}
+                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, orderDate: e.target.value }))}
+                                                className="refund-ledger__input"
+                                            />
+                                        </div>
+
                                         <div className="refund-ledger__field">
                                             <label className="refund-ledger__label" htmlFor="refund-releasable-on">Releasable on</label>
                                             <input
