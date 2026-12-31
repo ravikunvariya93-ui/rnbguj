@@ -46,29 +46,38 @@ export default function ApplicationPrintClient({
     return (
         <>
             <style>{`
-                @page { size: A4 portrait; margin: 14mm 18mm; }
+                @page { size: A4 portrait !important; margin: 12.7mm 12.7mm 12.7mm 33.02mm !important; }
                 .application-letter {
-                    font-family: 'Noto Sans Gujarati', 'Nirmala UI', Shruti, Arial, sans-serif;
-                    font-size: 14px;
-                    line-height: 1.75;
+                    font-family: 'Shruti', 'Nirmala UI', 'Noto Sans Gujarati', Arial, sans-serif;
+                    font-size: 12pt;
+                    line-height: 18pt;
                     color: #000;
                     background: #fff;
-                    max-width: 820px;
+                    max-width: 210mm;
                     margin: 24px auto;
-                    padding: 32px 40px;
+                    padding: 12.7mm 12.7mm 12.7mm 33.02mm;
                     box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+                }
+                .application-letter p { margin: 0; }
+                .application-letter .spacer { height: 18pt; }
+                .application-letter .hanging {
+                    padding-left: 25.4mm;
+                    text-indent: -25.4mm;
                 }
                 .application-letter table {
                     border-collapse: collapse;
                     width: 100%;
-                    margin: 14px 0;
+                    margin: 8pt 0;
                 }
                 .application-letter th, .application-letter td {
                     border: 1px solid #000;
-                    padding: 6px 8px;
-                    font-size: 13px;
+                    padding: 2pt 4pt;
+                    font-family: Arial, sans-serif;
+                    font-size: 11pt;
                     text-align: center;
+                    line-height: 1.2;
                 }
+                .application-letter td:first-child { font-size: 10pt; }
                 @media print {
                     .application-toolbar { display: none !important; }
                     .application-letter {
@@ -76,14 +85,9 @@ export default function ApplicationPrintClient({
                         max-width: none !important;
                         margin: 0 !important;
                         padding: 0 !important;
-                        font-size: 14px !important;
-                        line-height: 1.75 !important;
+                        font-size: 12pt !important;
+                        line-height: 18pt !important;
                         color: #000 !important;
-                    }
-                    .application-letter th, .application-letter td {
-                        border: 1px solid #000 !important;
-                        padding: 6px 8px !important;
-                        font-size: 13px !important;
                     }
                 }
             `}</style>
@@ -107,19 +111,19 @@ export default function ApplicationPrintClient({
             </div>
 
             <div className="application-letter print-only">
+                {Array.from({ length: 9 }).map((_, i) => <p key={i} className="spacer" />)}
+
                 <p>પ્રતિશ્રી,</p>
                 <p>કાર્યપાલક ઇજનેરશ્રી,</p>
                 <p>પંચાયત માર્ગ અને મકાન વિભાગ,</p>
                 <p>ભાવનગર.</p>
 
-                <p style={{ marginTop: 24 }}>
-                    વિષયઃ-&nbsp;&nbsp;&nbsp;&nbsp;એડીશનલ પરફોર્મન્સ સિકયોરીટી ડીપોઝીટની રકમ પરત મળવા બાબત.
-                </p>
-                <p>
-                    કામનું નામઃ-&nbsp;&nbsp;&nbsp;&nbsp;{packageName}
-                </p>
+                <p className="spacer" />
+                <p>વિષયઃ-&nbsp;&nbsp;&nbsp;&nbsp;એડીશનલ પરફોર્મન્સ સિકયોરીટી ડીપોઝીટની રકમ પરત મળવા બાબત.</p>
+                <p className="hanging">કામનું નામઃ-&nbsp;&nbsp;&nbsp;&nbsp;{packageName}</p>
 
-                <p style={{ marginTop: 24, textAlign: 'justify' }}>
+                <p className="spacer" />
+                <p style={{ textAlign: 'justify' }}>
                     સવિનય ઉપરોકત વિષય અન્વયે જણાવવાનું કે, ઉપરોકત વિગતે દર્શાવેલ કામમાં અમોએ એડીશનલ
                     પરફોર્મન્સ સિકયોરીટી ડીપોઝીટની રકમ નીચેની ભરેલ હતી.
                 </p>
@@ -145,7 +149,8 @@ export default function ApplicationPrintClient({
                     </tbody>
                 </table>
 
-                <p style={{ marginTop: 20, textAlign: 'justify' }}>
+                <p className="spacer" />
+                <p className="hanging" style={{ textAlign: 'justify' }}>
                     ઉપરોકત કામ અમો એ તા.{completionText} નાં રોજ પૂર્ણ કરેલ હોય અમોએ ભરેલ એડીશનલ
                     પરફોર્મન્સ સિકયોરીટી ડીપોઝીટ ની એફ.ડી.આર. પરત મળવા વિનંતી છે.
                 </p>
