@@ -8,6 +8,7 @@ import { getScopedSubDivision } from '@/lib/access';
 import { canAccessModuleServer } from '@/lib/accessServer';
 import { getAuditorWorkOrderIds } from '@/lib/services/billAccess';
 import { getPagination, isObjectId, sanitizeUpdate } from '@/lib/api/validation';
+import { revalidatePackageForWorkOrder } from '@/lib/revalidate-package';
 
 // Ensure models are registered for populate
 void WorkOrder;
@@ -116,6 +117,7 @@ export async function POST(request: Request) {
         }
 
         const bill = await Bill.create(clean);
+        await revalidatePackageForWorkOrder(bill.workOrderId);
         return NextResponse.json({ success: true, data: bill }, { status: 201 });
     } catch (error) {
         return NextResponse.json({ success: false, error: 'Failed to create bill' }, { status: 400 });

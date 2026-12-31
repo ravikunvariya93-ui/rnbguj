@@ -8,6 +8,7 @@ import { canAccessModuleServer } from '@/lib/accessServer';
 import { auditorCanAccessBill } from '@/lib/services/billAccess';
 import { isObjectId, sanitizeUpdate } from '@/lib/api/validation';
 import { BILL_DELETE_PASSWORD } from '@/lib/deletePassword';
+import { revalidatePackageForWorkOrder } from '@/lib/revalidate-package';
 
 async function requireSession() {
     const session = await auth();
@@ -101,6 +102,7 @@ export async function PUT(
         if (!bill) {
             return NextResponse.json({ success: false, error: 'Bill not found' }, { status: 404 });
         }
+        await revalidatePackageForWorkOrder(bill.workOrderId);
         return NextResponse.json({ success: true, data: bill });
     } catch (error) {
         return NextResponse.json({ success: false, error: 'Failed to update bill' }, { status: 400 });
@@ -145,6 +147,7 @@ export async function DELETE(
         if (!bill) {
             return NextResponse.json({ success: false, error: 'Bill not found' }, { status: 404 });
         }
+        await revalidatePackageForWorkOrder(bill.workOrderId);
         return NextResponse.json({ success: true, data: bill });
     } catch (error) {
         return NextResponse.json({ success: false, error: 'Failed to delete bill' }, { status: 400 });

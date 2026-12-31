@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/db';
 import BOQ from '@/models/BOQ';
@@ -11,6 +12,8 @@ export async function POST(request: Request) {
         await dbConnect();
         const body = await request.json();
         const boq = await BOQ.create(body);
+        const tender = await Tender.findById(boq.tenderId).select('packageId').lean();
+        if (tender?.packageId) revalidateTag(`package-detail:${tender.packageId}`);
         return NextResponse.json({ success: true, data: boq }, { status: 201 });
     } catch (error: unknown) {
         return NextResponse.json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' }, { status: 400 });

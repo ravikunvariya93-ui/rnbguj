@@ -204,6 +204,7 @@ export default function BillForm({
     const router = useRouter();
     const [loading, setLoading] = useState(false);
     const [fetchingAbstract, setFetchingAbstract] = useState(false);
+    const [fetchingLatestBoq, setFetchingLatestBoq] = useState(false);
     const [workOrders, setWorkOrders] = useState<BillWorkOrderRef[]>([]);
     const [tenderPercentage, setTenderPercentage] = useState<number>(
         initialTenderPercentage !== undefined ? Number(initialTenderPercentage) : 0
@@ -820,6 +821,66 @@ export default function BillForm({
         calculateTotals(newItems);
     };
 
+    const handleFetchLatestBoq = async () => {
+        if (!formData.workOrderId) return;
+        setFetchingLatestBoq(true);
+        try {
+            const res = await fetch(`/api/bills/abstract?workOrderId=${formData.workOrderId}`, { cache: 'no-store' });
+            const data = await res.json();
+            if (!res.ok || !data.success || !Array.isArray(data.data)) {
+                alert('Failed to fetch latest BOQ: ' + (data.error || 'Unknown error'));
+                return;
+            }
+            const latestItems: IBillItem[] = data.data;
+            const keyOf = (it: IBillItem) => `${it.itemType || 'Standard'}|${String(it.itemNo || '').trim().toLowerCase()}`;
+            const latestByKey = new Map(latestItems.map((it) => [keyOf(it), it]));
+            let updatedCount = 0;
+
+            const merged = (formData.items || []).map((item) => {
+                const latest = latestByKey.get(keyOf(item));
+                if (!latest || latest.itemType === 'Extra') return item;
+                const oldFullRate = Number(item.fullRate) || 0;
+                const newFullRate = Number(latest.fullRate) || 0;
+                const newBoqQty = latest.boqQuantity !== undefined && latest.boqQuantity !== null
+                    ? Number(latest.boqQuantity)
+                    : (Number(item.boqQuantity) || 0);
+                const oldPartRate = Number(item.partRate) || 0;
+                const followRate = oldPartRate === oldFullRate;
+                const nextPartRate = followRate ? newFullRate : oldPartRate;
+                const uptoDateAmount = followRate
+                    ? parseFloat(((Number(item.quantity) || 0) * nextPartRate).toFixed(2))
+                    : (Number(item.uptoDateAmount) || 0);
+                const toBePaidAmount = followRate
+                    ? parseFloat((uptoDateAmount - (Number(item.previousPaidAmount) || 0)).toFixed(2))
+                    : (Number(item.toBePaidAmount) || 0);
+                const changed = newBoqQty !== (Number(item.boqQuantity) || 0)
+                    || newFullRate !== oldFullRate
+                    || nextPartRate !== oldPartRate;
+                if (changed) updatedCount++;
+                return changed
+                    ? { ...item, boqQuantity: newBoqQty, fullRate: newFullRate, partRate: nextPartRate, uptoDateAmount, toBePaidAmount }
+                    : item;
+            });
+
+            const existingKeys = new Set((formData.items || []).map(keyOf));
+            const missing = latestItems.filter((it) => !existingKeys.has(keyOf(it)));
+            const nextItems = [...merged, ...missing];
+            if (updatedCount || missing.length) {
+                setFormData((prev) => ({ ...prev, items: nextItems }));
+                setTableRawInputs({});
+                calculateTotals(nextItems, data.tenderPercentage ?? tenderPercentage, data.tenderDirection || tenderDirection);
+                alert(`Latest BOQ applied: ${updatedCount} item rate/quantity updated, ${missing.length} item(s) added.`);
+            } else {
+                alert('Bill items already match the latest BOQ.');
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Failed to fetch latest BOQ');
+        } finally {
+            setFetchingLatestBoq(false);
+        }
+    };
+
     const handleQtyExcelUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
         event.target.value = '';
@@ -1337,13 +1398,24 @@ export default function BillForm({
                             </span>
                         )}
                         {formData.workOrderId && (
-                            <button
-                                type="button"
-                                onClick={handleAddExtraItem}
-                                className="inline-flex items-center px-3 py-1.5 text-xs font-bold rounded-xl text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs transition-all cursor-pointer"
-                            >
-                                <Plus className="w-3.5 h-3.5 mr-1" /> Add Extra Item
-                            </button>
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={handleFetchLatestBoq}
+                                    disabled={fetchingLatestBoq}
+                                    title="Pull updated BOQ quantities and rates into this bill"
+                                    className="inline-flex items-center px-3 py-1.5 text-xs font-bold rounded-xl text-emerald-800 border border-emerald-200 hover:bg-emerald-50 disabled:opacity-50 transition-all cursor-pointer"
+                                >
+                                    <RefreshCw className={`w-3.5 h-3.5 mr-1 ${fetchingLatestBoq ? 'animate-spin' : ''}`} /> Fetch latest BOQ
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleAddExtraItem}
+                                    className="inline-flex items-center px-3 py-1.5 text-xs font-bold rounded-xl text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs transition-all cursor-pointer"
+                                >
+                                    <Plus className="w-3.5 h-3.5 mr-1" /> Add Extra Item
+                                </button>
+                            </>
                         )}
                     </div>
                     <div className="flex items-center gap-3">
