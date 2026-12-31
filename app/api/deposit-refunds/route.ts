@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import dbConnect from '@/lib/db';
 import DepositRefund from '@/models/DepositRefund';
@@ -87,6 +88,10 @@ export async function POST(req: NextRequest) {
             } else {
                 refund = await DepositRefund.create(refundData as unknown as Parameters<typeof DepositRefund.create>[0]);
             }
+        }
+
+        if (refund?.packageId) {
+            revalidateTag(`package-detail:${refund.packageId}`);
         }
 
         return NextResponse.json({ success: true, data: refund }, { status: 201 });

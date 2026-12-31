@@ -46,7 +46,7 @@ interface BillRow {
     workOrderId?: unknown;
     runningBillNumber?: number;
     billType?: string;
-    grossAmount?: { toLocaleString(locales: string): string } | number | null;
+    netPaidAmount?: { toLocaleString(locales: string): string } | number | null;
     billDate?: string | Date | null;
     [key: string]: unknown;
 }
@@ -227,10 +227,10 @@ export default async function BillsPage({ searchParams }: Props) {
             }
         },
         {
-            key: 'grossamount',
-            label: 'Gross Amount',
+            key: 'netPaidAmount',
+            label: 'Net Paid',
             sortable: true,
-            render: (row) => <span className="font-mono font-semibold text-slate-800">₹{row.grossAmount?.toLocaleString('en-IN')}</span>
+            render: (row) => <span className="font-mono font-semibold text-slate-800">₹{row.netPaidAmount?.toLocaleString('en-IN') ?? '-'}</span>
         }
     ];
 

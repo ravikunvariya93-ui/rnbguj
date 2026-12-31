@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import dbConnect from '@/lib/db';
 import DepositRefund from '@/models/DepositRefund';
@@ -33,6 +34,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         if (!updated) {
             return NextResponse.json({ success: false, error: 'Deposit refund not found' }, { status: 404 });
         }
+        revalidateTag(`package-detail:${updated.packageId}`);
         return NextResponse.json({ success: true, data: updated });
     } catch (error: unknown) {
         return NextResponse.json({ success: false, error: error instanceof Error && error.message ? error.message : 'Failed to update deposit refund' }, { status: 500 });
@@ -47,6 +49,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
         if (!deleted) {
             return NextResponse.json({ success: false, error: 'Deposit refund not found' }, { status: 404 });
         }
+        revalidateTag(`package-detail:${deleted.packageId}`);
         return NextResponse.json({ success: true, data: deleted });
     } catch (error: unknown) {
         return NextResponse.json({ success: false, error: error instanceof Error && error.message ? error.message : 'Failed to delete deposit refund' }, { status: 500 });

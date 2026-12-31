@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Design system — Panchayat R&amp;B</title>
+  <link rel="stylesheet" href="../../app/globals.css" />
+  <style>
+    body { font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif); padding: 2rem; }
+    .preview { max-width: 56rem; margin: 0 auto; display: grid; gap: 1.5rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .swatch { width: 5rem; padding: 2.75rem 0.5rem 0.5rem; border-radius: 0.75rem; font: 700 0.7rem var(--font-mono); border: 1px solid var(--glass-border); }
+    .panel { background: var(--glass-bg); backdrop-filter: blur(var(--glass-blur)) saturate(140%); border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow); border-radius: 1rem; padding: 1.25rem; }
+    .button { background: var(--button-bg); color: var(--button-fg); border: 1px solid var(--button-border); border-radius: var(--refund-radius-control); padding: 0.5rem 1rem; font: 700 0.8125rem var(--font-sans); cursor: pointer; }
+    .button:hover { background: var(--button-bg-hover); }
+    .input { background: var(--refund-field-bg); border: 1px solid var(--refund-field-border); border-radius: var(--refund-radius-control); padding: 0.5rem 0.75rem; font: 400 0.8125rem var(--font-sans); }
+    h1 { font-size: 1.4rem; color: var(--foreground); margin: 0; }
+    h2 { font-size: 0.85rem; color: var(--color-slate-600); margin: 0; }
+  </style>
+</head>
+<body>
+  <div class="preview">
+    <div>
+      <h1>Panchayat R&amp;B — Light blue glassmorphism</h1>
+      <p>Tokens read directly from <code>../../app/globals.css</code>.</p>
+    </div>
+    <h2>Accent scale (emerald utilities remapped)</h2>
+    <div class="row">
+      <div class="swatch" style="background: var(--color-emerald-50); color: var(--foreground)">50</div>
+      <div class="swatch" style="background: var(--color-emerald-100); color: var(--foreground)">100</div>
+      <div class="swatch" style="background: var(--color-emerald-200); color: var(--foreground)">200</div>
+      <div class="swatch" style="background: var(--color-emerald-400); color: white">400</div>
+      <div class="swatch" style="background: var(--brand); color: white">600</div>
+      <div class="swatch" style="background: var(--brand-dark); color: white">700</div>
+      <div class="swatch" style="background: var(--color-emerald-900); color: white">900</div>
+    </div>
+    <h2>Blue-tinted neutrals</h2>
+    <div class="row">
+      <div class="swatch" style="background: var(--color-slate-50); color: var(--foreground)">50</div>
+      <div class="swatch" style="background: var(--color-slate-200); color: var(--foreground)">200</div>
+      <div class="swatch" style="background: var(--color-slate-400); color: var(--foreground)">400</div>
+      <div class="swatch" style="background: var(--color-slate-600); color: white">600</div>
+      <div class="swatch" style="background: var(--color-slate-900); color: white">900</div>
+    </div>
+    <h2>Ledger tokens</h2>
+    <div class="row">
+      <div class="swatch" style="background: var(--table-label-bg); color: var(--foreground)">table-label</div>
+      <div class="swatch" style="background: var(--table-border); color: var(--foreground)">table-border</div>
+      <div class="swatch" style="background: var(--refund-row-hover); color: var(--foreground)">row-hover</div>
+      <div class="swatch" style="background: var(--refund-field-readonly-bg); color: var(--foreground)">field-readonly</div>
+      <div class="swatch" style="background: var(--button-bg); color: var(--button-fg)">button</div>
+    </div>
+    <h2>Surfaces &amp; controls</h2>
+    <div class="panel">
+      <h2>Glass panel</h2>
+      <p style="color: var(--foreground)">--glass-bg with 16px blur and tinted border over the ambient blue canvas.</p>
+      <div class="row">
+        <input class="input" value="Package name" aria-label="Package name" />
+        <button class="button">Save deposit refund</button>
+      </div>
+    </div>
+    <h2>Deposit Refund settlement ledger</h2>
+    <section class="refund-ledger" aria-label="Deposit Refund preview">
+      <div class="refund-ledger__masthead">
+        <div>
+          <h3 class="refund-ledger__title">Deposit Refund</h3>
+        </div>
+        <div class="refund-ledger__meta">
+          <div class="refund-ledger__meta-item">
+            <span class="refund-ledger__meta-label">Date of Completion (Actual)</span>
+            <span class="refund-ledger__meta-value">30/09/2026</span>
+          </div>
+          <div class="refund-ledger__meta-item">
+            <span class="refund-ledger__meta-label">DLP ends on</span>
+            <span class="refund-ledger__meta-value">30/09/2027</span>
+            <span class="refund-ledger__meta-detail">DLP period: 12 months</span>
+          </div>
+          <div class="refund-ledger__meta-item">
+            <span class="refund-ledger__meta-label">FMG ends on</span>
+            <span class="refund-ledger__meta-value">30/09/2030</span>
+            <span class="refund-ledger__meta-detail">FMG period: 48 months</span>
+          </div>
+        </div>
+      </div>
+      <table class="refund-ledger__table">
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col">Refund type</th>
+            <th scope="col" class="text-right">Amount</th>
+            <th scope="col" class="text-right">Releasable on</th>
+            <th scope="col" class="text-right">Refund Order Date</th>
+            <th scope="col" class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="No." class="refund-ledger__index">1</td>
+            <td data-label="Refund type" class="refund-ledger__name">Security Deposit</td>
+            <td data-label="Amount" class="refund-ledger__amount">₹1,25,000</td>
+            <td data-label="Releasable on" class="refund-ledger__date">30/09/2027</td>
+            <td data-label="Refund Order Date" class="refund-ledger__date">-</td>
+            <td data-label="Action" class="refund-ledger__actions">
+              <div class="refund-ledger__actions-inner">
+                <button type="button" class="refund-ledger__action refund-ledger__action--add">Edit</button>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td data-label="No." class="refund-ledger__index">2</td>
+            <td data-label="Refund type" class="refund-ledger__name">Additional SD</td>
+            <td data-label="Amount" class="refund-ledger__amount">₹2,50,000</td>
+            <td data-label="Releasable on" class="refund-ledger__date">30/09/2027</td>
+            <td data-label="Refund Order Date" class="refund-ledger__date">15/10/2027</td>
+            <td data-label="Action" class="refund-ledger__actions">
+              <div class="refund-ledger__actions-inner">
+                <button type="button" class="refund-ledger__action refund-ledger__action--print">Print</button>
+                <button type="button" class="refund-ledger__action refund-ledger__action--edit">Edit</button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+</body>
+</html>

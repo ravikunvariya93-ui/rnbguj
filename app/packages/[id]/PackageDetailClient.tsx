@@ -68,6 +68,22 @@ const calculateDlpEndDateInput = (
     return formatInputDateIST(end);
 };
 
+const FMG_MONTHS = 48;
+
+const monthsBetweenIST = (start: Date | string, end: Date | string): number | null => {
+    const a = start instanceof Date ? start : parseDateStr(start);
+    const b = end instanceof Date ? end : parseDateStr(end);
+    if (!a || !b || isNaN(a.getTime()) || isNaN(b.getTime())) return null;
+    const from = getISTCalendar(a);
+    const to = getISTCalendar(b);
+    return (to.year - from.year) * 12 + (to.month - from.month);
+};
+
+const displayDateSortKey = (display: string): number => {
+    const [d, m, y] = display.split('/');
+    return y && m && d ? Number(`${y}${m}${d}`) : 0;
+};
+
 const SD_BILL_COMPLETION_REFUND = 'Security Deposit deducted from Bill — 50% is releasable on Date of Completion (Actual)';
 const SD_BILL_DLP_REFUND = 'Security Deposit deducted from Bill — 50% is releasable on end of Defect Liability Period';
 
@@ -565,9 +581,35 @@ export default function PackageDetailClient({
     }, [depositRefunds]);
 
     const finalBillForRefund = useMemo(() => bills?.find((b) => b.billType === 'Final') || null, [bills]);
-    const dlpEndsOn = formatDisplayDateIST(
-        calculateDlpEndDateInput(finalBillForRefund?.actualCompletionDate, tender?.estimatedAmount ?? tender?.contractPrice, pkg?.workType)
+    const finalCompletionDate = formatDisplayDateIST(finalBillForRefund?.actualCompletionDate);
+    const dlpEndDateInput = calculateDlpEndDateInput(finalBillForRefund?.actualCompletionDate, tender?.estimatedAmount ?? tender?.contractPrice, pkg?.workType);
+    const dlpEndsOn = formatDisplayDateIST(dlpEndDateInput);
+    const fmgEndsOn = formatDisplayDateIST(
+        finalBillForRefund?.actualCompletionDate && !isNaN(new Date(finalBillForRefund.actualCompletionDate).getTime())
+            ? addMonthsDateIST(new Date(finalBillForRefund.actualCompletionDate), FMG_MONTHS)
+            : null
     );
+    const dlpMonths = finalBillForRefund?.actualCompletionDate && dlpEndDateInput
+        ? monthsBetweenIST(finalBillForRefund.actualCompletionDate, dlpEndDateInput)
+        : null;
+    const refundRows = useMemo(() => DEPOSIT_REFUND_TYPES.map((type) => {
+        const refund = depositRefunds.find((dr) => dr.refundType === type) || null;
+        const workOrderKey = WORK_ORDER_REFUND_FIELD[type];
+        const billKey = BILL_REFUND_FIELD[type];
+        const amountFactor = type === SD_BILL_COMPLETION_REFUND || type === SD_BILL_DLP_REFUND ? 0.5 : 1;
+        const derivedAmount = billKey
+            ? bills.reduce((sum, b) => sum + Number(b[billKey] || 0), 0) * amountFactor
+            : (workOrderKey ? Number(workOrder?.[workOrderKey] || 0) : 0);
+        return {
+            type,
+            refund,
+            amount: Number(derivedAmount > 0 ? derivedAmount : refund?.amount) || 0,
+            releasableOn: type === SD_BILL_DLP_REFUND ? dlpEndsOn : finalCompletionDate,
+            orderDate: formatDisplayDateIST(refund?.orderDate),
+        };
+    }).filter((row) => row.amount !== 0)
+      .sort((a, b) => displayDateSortKey(a.releasableOn) - displayDateSortKey(b.releasableOn)),
+    [depositRefunds, bills, workOrder, dlpEndsOn, finalCompletionDate]);
 
     const [additionalSdForm, setAdditionalSdForm] = useState<AdditionalSdFormState>({
         orderNo: '',
@@ -1049,7 +1091,7 @@ export default function PackageDetailClient({
                     workOrderId: workOrder?._id || undefined,
                     refundType: selectedType,
                     orderNo: refund?.orderNo || '',
-                    orderDate: formatInputDateIST(new Date()),
+                    orderDate: formatInputDateIST(refund?.orderDate) || formatInputDateIST(new Date()),
                     releasableOn: selectedType === SD_BILL_DLP_REFUND
                         ? calculateDlpEndDateInput(finalBill?.actualCompletionDate, tender?.estimatedAmount ?? tender?.contractPrice, pkg?.workType)
                         : formatInputDateIST(finalBill?.actualCompletionDate),
@@ -1064,7 +1106,7 @@ export default function PackageDetailClient({
                     workOrderId: workOrder?._id || undefined,
                     refundType: 'Additional SD',
                     orderNo: additionalSdRefund?.orderNo || '',
-                    orderDate: formatInputDateIST(new Date()),
+                    orderDate: formatInputDateIST(additionalSdRefund?.orderDate) || formatInputDateIST(new Date()),
                     applicationRef: additionalSdRefund?.applicationRef || (tender?.contractorName ? `${tender.contractorName} ની અરજી` : ''),
                     applicationDate: formatInputDateIST(additionalSdRefund?.applicationDate),
                     actualCompletionDate: formatInputDateIST(finalBill?.actualCompletionDate),
@@ -4569,303 +4611,193 @@ export default function PackageDetailClient({
 
                 {/* 9. Deposit Refund Section */}
                 {activeTab === 'Refund' && (
-                <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
-                    <div className="px-4 py-3 sm:px-6 sm:py-4 bg-transparent border-b border-emerald-200 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                            <h3 className="font-bold text-slate-800">Deposit Refund</h3>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
-                                {DEPOSIT_REFUND_TYPES.length} Refund Types
-                            </span>
+                <section className="refund-ledger" aria-label="Deposit Refund">
+                    <div className="refund-ledger__masthead">
+                        <div>
+                            <h3 className="refund-ledger__title">Deposit Refund</h3>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
-                                DLP ends on: {dlpEndsOn}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
-                                FMG Period ends on: {dlpEndsOn}
-                            </span>
+                        <div className="refund-ledger__meta">
+                            <div className="refund-ledger__meta-item">
+                                <span className="refund-ledger__meta-label">Date of Completion (Actual)</span>
+                                <span className="refund-ledger__meta-value">{finalCompletionDate}</span>
+                            </div>
+                            <div className="refund-ledger__meta-item">
+                                <span className="refund-ledger__meta-label">DLP ends on</span>
+                                <span className="refund-ledger__meta-value">{dlpEndsOn}</span>
+                                <span className="refund-ledger__meta-detail">DLP period: {dlpMonths !== null ? `${dlpMonths} months` : '-'}</span>
+                            </div>
+                            <div className="refund-ledger__meta-item">
+                                <span className="refund-ledger__meta-label">FMG ends on</span>
+                                <span className="refund-ledger__meta-value">{fmgEndsOn}</span>
+                                <span className="refund-ledger__meta-detail">FMG period: {FMG_MONTHS} months</span>
+                            </div>
                         </div>
                     </div>
 
-                    <div className="p-4 sm:p-6">
-                        {editingSection === 'depositRefund' ? (
-                            <form onSubmit={handleSaveAdditionalSdRefund} className="space-y-4">
-                                <div className="p-3 bg-emerald-100/60 border border-emerald-200 rounded-xl">
-                                    <h4 className="text-xs font-bold text-emerald-950 uppercase tracking-wider mb-3">{additionalSdForm.refundType || 'Additional SD'} Refund Parameters</h4>
-                                    
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">Refund Order / WS No.</label>
-                                            <input
-                                                type="text"
-                                                placeholder="Enter Refund Order / WS No."
-                                                value={additionalSdForm.orderNo}
-                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, orderNo: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                            />
-                                        </div>
+                    {editingSection === 'depositRefund' ? (
+                        <form onSubmit={handleSaveAdditionalSdRefund} className="refund-ledger__form">
+                            <div className="refund-ledger__form-head">
+                                <h4 className="refund-ledger__form-title">{additionalSdForm.refundType || 'Additional SD'} refund parameters</h4>
+                            </div>
 
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">Refund Order Date</label>
-                                            <input
-                                                type="date"
-                                                value={additionalSdForm.orderDate}
-                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, orderDate: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                            />
-                                        </div>
+                            <div className="refund-ledger__fields">
+                                <div className="refund-ledger__field">
+                                    <label className="refund-ledger__label" htmlFor="refund-order-no">Refund Order / WS No.</label>
+                                    <input
+                                        id="refund-order-no"
+                                        type="text"
+                                        placeholder="Enter Refund Order / WS No."
+                                        value={additionalSdForm.orderNo}
+                                        onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, orderNo: e.target.value }))}
+                                        className="refund-ledger__input font-mono"
+                                    />
+                                </div>
 
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">Releasable on</label>
+                                <div className="refund-ledger__field">
+                                    <label className="refund-ledger__label" htmlFor="refund-order-date">Refund Order Date</label>
+                                    <input
+                                        id="refund-order-date"
+                                        type="date"
+                                        value={additionalSdForm.orderDate}
+                                        onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, orderDate: e.target.value }))}
+                                        className="refund-ledger__input"
+                                    />
+                                </div>
+
+                                {(additionalSdForm.refundType || 'Additional SD') === 'Additional SD' && (
+                                    <div className="refund-ledger__field">
+                                        <label className="refund-ledger__label" htmlFor="refund-application-date">Contractor's Application Date</label>
+                                        <input
+                                            id="refund-application-date"
+                                            type="date"
+                                            value={additionalSdForm.applicationDate}
+                                            onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, applicationDate: e.target.value }))}
+                                            className="refund-ledger__input"
+                                        />
+                                    </div>
+                                )}
+
+                                {(additionalSdForm.refundType || 'Additional SD') !== 'Additional SD' && (
+                                    <>
+                                        <div className="refund-ledger__field">
+                                            <label className="refund-ledger__label" htmlFor="refund-releasable-on">Releasable on</label>
                                             <input
+                                                id="refund-releasable-on"
                                                 type="date"
                                                 readOnly
                                                 value={additionalSdForm.releasableOn}
-                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 cursor-not-allowed focus:outline-none"
+                                                className="refund-ledger__input refund-ledger__input--readonly"
                                             />
                                         </div>
 
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">Released on</label>
+                                        <div className="refund-ledger__field">
+                                            <label className="refund-ledger__label" htmlFor="refund-released-on">Released on</label>
                                             <input
+                                                id="refund-released-on"
                                                 type="date"
                                                 value={additionalSdForm.releasedOn}
                                                 onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, releasedOn: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                className="refund-ledger__input"
                                             />
                                         </div>
 
-                                        {(additionalSdForm.refundType || 'Additional SD') === 'Additional SD' && (
-                                            <>
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">Contractor's Application Date</label>
+                                        <div className="refund-ledger__field">
+                                            <label className="refund-ledger__label" htmlFor="refund-amount">Amount (₹)</label>
                                             <input
-                                                type="date"
-                                                value={additionalSdForm.applicationDate}
-                                                onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, applicationDate: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">Actual Completion Date</label>
-                                            <input
-                                                type="date"
-                                                readOnly
-                                                value={additionalSdForm.actualCompletionDate}
-                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 cursor-not-allowed focus:outline-none"
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">ASD Type</label>
-                                            <input
-                                                type="text"
-                                                readOnly
-                                                value={additionalSdForm.asdType}
-                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 cursor-not-allowed focus:outline-none"
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">Bank Name</label>
-                                            <input
-                                                type="text"
-                                                readOnly
-                                                value={additionalSdForm.bankName}
-                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 cursor-not-allowed focus:outline-none"
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">FDR / BG Number</label>
-                                            <input
-                                                type="text"
-                                                readOnly
-                                                value={additionalSdForm.fdrNumber}
-                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-600 cursor-not-allowed focus:outline-none"
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">FDR Issue Date</label>
-                                            <input
-                                                type="date"
-                                                readOnly
-                                                value={additionalSdForm.fdrDate}
-                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 cursor-not-allowed focus:outline-none"
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">FDR Amount (₹)</label>
-                                            <input
-                                                type="number"
-                                                readOnly
-                                                value={additionalSdForm.amount}
-                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-600 text-right cursor-not-allowed focus:outline-none"
-                                            />
-                                        </div>
-                                            </>
-                                        )}
-                                        {(additionalSdForm.refundType || 'Additional SD') !== 'Additional SD' && (
-                                            <>
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">Amount (₹)</label>
-                                            <input
+                                                id="refund-amount"
                                                 type="number"
                                                 placeholder="e.g. 10000"
                                                 value={additionalSdForm.amount}
                                                 onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, amount: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-slate-800 text-right focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                className="refund-ledger__input font-mono text-right"
                                             />
                                         </div>
-                                        <div>
-                                            <label className="block font-bold text-slate-700 mb-1">Status</label>
+                                        <div className="refund-ledger__field">
+                                            <label className="refund-ledger__label" htmlFor="refund-status">Status</label>
                                             <select
+                                                id="refund-status"
                                                 value={additionalSdForm.status}
                                                 onChange={(e) => setAdditionalSdForm((prev) => ({ ...prev, status: e.target.value }))}
-                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                className="refund-ledger__input"
                                             >
                                                 <option value="Pending">Pending</option>
                                                 <option value="Order Generated">Order Generated</option>
                                                 <option value="Refunded">Refunded</option>
                                             </select>
                                         </div>
-                                            </>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="flex justify-end gap-2 pt-2">
-                                    <button type="button" onClick={handleCancelEdit} className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-sm font-semibold cursor-pointer hover:bg-slate-50">Cancel</button>
-                                    <button type="submit" disabled={loading} className="px-5 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 cursor-pointer disabled:opacity-50 flex items-center gap-2">
-                                        {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save Deposit Refund
-                                    </button>
-                                </div>
-                            </form>
-                        ) : (
-                            <div className="space-y-3">
-                                <div className="bg-white border border-emerald-200 rounded-xl overflow-x-auto shadow-2xs">
-                                    <table className="w-full text-xs border-collapse">
-                                        <thead>
-                                            <tr className="bg-emerald-100/70 text-emerald-950 uppercase tracking-wider text-[10px]">
-                                                <th className="px-3 py-2 text-left font-bold border-b border-emerald-200 w-10">#</th>
-                                                <th className="px-3 py-2 text-left font-bold border-b border-emerald-200 min-w-[190px]">Refund Type</th>
-                                                <th className="px-3 py-2 text-left font-bold border-b border-emerald-200">Details</th>
-                                                <th className="px-3 py-2 text-right font-bold border-b border-emerald-200 min-w-[110px]">Amount</th>
-                                                <th className="px-3 py-2 text-center font-bold border-b border-emerald-200 min-w-[110px]">Releasable on</th>
-                                                <th className="px-3 py-2 text-center font-bold border-b border-emerald-200 min-w-[110px]">Released on</th>
-                                                <th className="px-3 py-2 text-center font-bold border-b border-emerald-200 min-w-[110px]">Status</th>
-                                                <th className="px-3 py-2 text-right font-bold border-b border-emerald-200 min-w-[130px]">Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {DEPOSIT_REFUND_TYPES.map((type, idx) => {
-                                                const refund = depositRefunds.find((dr) => dr.refundType === type) || null;
-                                                const isAdditionalSd = type === 'Additional SD';
-                                                const workOrderKey = WORK_ORDER_REFUND_FIELD[type];
-                                                const billKey = BILL_REFUND_FIELD[type];
-                                                const amountFactor = type === SD_BILL_COMPLETION_REFUND || type === SD_BILL_DLP_REFUND ? 0.5 : 1;
-                                                const derivedAmount = billKey
-                                                    ? bills.reduce((sum, b) => sum + Number(b[billKey] || 0), 0) * amountFactor
-                                                    : (workOrderKey ? Number(workOrder?.[workOrderKey] || 0) : 0);
-                                                const amount = derivedAmount > 0 ? derivedAmount : refund?.amount;
-                                                const status = refund?.status || 'Pending';
-                                                const finalBill = bills?.find((b) => b.billType === 'Final');
-                                                const finalCompletionDate = formatDisplayDateIST(finalBill?.actualCompletionDate);
-                                                const issueDate = formatDisplayDateIST(workOrder?.additionalSecurityDepositDate);
-                                                const orderDate = formatDisplayDateIST(refund?.orderDate);
-                                                const applicationDate = formatDisplayDateIST(refund?.applicationDate);
-                                                const releasedOn = formatDisplayDateIST(refund?.releasedOn);
-                                                const contributingBills = billKey ? bills.filter((b) => Number(b[billKey] || 0) > 0) : [];
-                                                const billDetails = contributingBills
-                                                    .map((b) => `${b.billType === 'Final' ? 'Final' : `RB ${b.runningBillNumber ?? ''}`}: ₹${(Number(b[billKey as keyof BillRef] || 0) * amountFactor).toLocaleString('en-IN')}`)
-                                                    .join(' | ');
-                                                const customLabel = type === 'Other Deposit'
-                                                    ? bills.find((b) => b.otherDepositLabel && b.otherDepositLabel !== 'Other Deposit')?.otherDepositLabel
-                                                    : type === 'Other Deposit 2'
-                                                    ? bills.find((b) => b.otherDeposit2Label && b.otherDeposit2Label !== 'Other Deposit 2')?.otherDeposit2Label
-                                                    : undefined;
-                                                const securityDepositIssueDate = formatDisplayDateIST(workOrder?.securityDepositDate);
-                                                const details = isAdditionalSd
-                                                    ? [
-                                                        workOrder?.additionalSecurityDepositType && `Type: ${workOrder.additionalSecurityDepositType}`,
-                                                        workOrder?.additionalSecurityDepositBankName && `Bank: ${workOrder.additionalSecurityDepositBankName}`,
-                                                        workOrder?.additionalSecurityDepositNumber && `FDR/BG: ${workOrder.additionalSecurityDepositNumber}`,
-                                                        issueDate !== '-' && `Issue: ${issueDate}`,
-                                                        refund?.orderNo && `Order: ${refund.orderNo}`,
-                                                        orderDate !== '-' && `Order Date: ${orderDate}`,
-                                                        applicationDate !== '-' && `Application: ${applicationDate}`,
-                                                        finalCompletionDate !== '-' && `Completion: ${finalCompletionDate}`,
-                                                    ].filter(Boolean).join(' | ')
-                                                    : type === 'Security Deposit'
-                                                    ? [
-                                                        workOrder?.securityDepositType && `Type: ${workOrder.securityDepositType}`,
-                                                        workOrder?.securityDepositBankName && `Bank: ${workOrder.securityDepositBankName}`,
-                                                        workOrder?.securityDepositNumber && `No: ${workOrder.securityDepositNumber}`,
-                                                        securityDepositIssueDate !== '-' && `Issue: ${securityDepositIssueDate}`,
-                                                        refund?.orderNo && `Order: ${refund.orderNo}`,
-                                                        orderDate !== '-' && `Order Date: ${orderDate}`,
-                                                    ].filter(Boolean).join(' | ')
-                                                    : [customLabel, billDetails, refund?.orderNo && `Order: ${refund.orderNo}`, orderDate !== '-' && `Order Date: ${orderDate}`].filter(Boolean).join(' | ');
-                                                return (
-                                                    <tr key={type} className="border-b border-slate-100 last:border-b-0 hover:bg-emerald-50/40">
-                                                        <td className="px-3 py-2 text-slate-500">{idx + 1}</td>
-                                                        <td className="px-3 py-2 font-semibold text-slate-800">{type}</td>
-                                                        <td className="px-3 py-2 text-slate-600">{details || '-'}</td>
-                                                        <td className="px-3 py-2 text-right font-mono font-bold text-emerald-900">
-                                                            {amount !== undefined && amount !== null && amount !== '' ? `₹${Number(amount).toLocaleString('en-IN')}` : '-'}
-                                                        </td>
-                                                        <td className="px-3 py-2 text-center">
-                                                            {type === SD_BILL_DLP_REFUND
-                                                                ? dlpEndsOn
-                                                                : finalCompletionDate}
-                                                        </td>
-                                                        <td className="px-3 py-2 text-center">{releasedOn}</td>
-                                                        <td className="px-3 py-2 text-center">
-                                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                                                status === 'Refunded'
-                                                                    ? 'bg-emerald-100 text-emerald-800'
-                                                                    : status === 'Order Generated'
-                                                                    ? 'bg-blue-100 text-blue-800'
-                                                                    : 'bg-amber-100 text-amber-800'
-                                                            }`}>{status}</span>
-                                                        </td>
-                                                        <td className="px-3 py-2 text-right whitespace-nowrap">
-                                                            <div className="inline-flex items-center gap-2">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleStartEdit('depositRefund', undefined, type)}
-                                                                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 px-2 py-1 rounded-lg border border-emerald-200 cursor-pointer"
-                                                                >
-                                                                    <Edit2 className="w-3 h-3" /> {refund ? 'Edit' : 'Add'}
-                                                                </button>
-                                                                {isAdditionalSd && (
-                                                                    <Link
-                                                                        href={`/packages/${packageId}/print-additional-sd`}
-                                                                        target="_blank"
-                                                                        rel="noopener noreferrer"
-                                                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-2 py-1 rounded-lg cursor-pointer"
-                                                                    >
-                                                                        <Printer className="w-3 h-3" /> Print
-                                                                    </Link>
-                                                                )}
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
-                                <div className="bg-emerald-50/80 border border-emerald-200 p-3 rounded-xl text-xs text-slate-700 leading-relaxed">
-                                    <strong>ℹ️ ITB Clause 34.1(B) Rule:</strong> ટેન્ડરના આઇ.ટી.બી. કલોઝ નં.૩૪.૧(બી) મુજબ કામ પૂર્ણ થયાનાં ૨૮ દિવસ પછી રજુ કરેલ એડીશનલ પર્ફોમન્સ સિકયોરીટી ડીપોઝીટ પેટે રજુ કરેલ એફ.ડી.આર. પરત કરવાની રહે છે.
-                                </div>
+                                    </>
+                                )}
                             </div>
-                        )}
-                    </div>
-                </div>
+
+                            <div className="refund-ledger__form-actions">
+                                <button type="button" onClick={handleCancelEdit} className="refund-ledger__btn refund-ledger__btn--quiet">
+                                    Cancel
+                                </button>
+                                <button type="submit" disabled={loading} className="refund-ledger__btn refund-ledger__btn--primary">
+                                    {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save deposit refund
+                                </button>
+                            </div>
+                        </form>
+                    ) : (
+                        <table className="refund-ledger__table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">#</th>
+                                    <th scope="col">Refund type</th>
+                                    <th scope="col" className="text-right">Amount</th>
+                                    <th scope="col" className="text-right">Releasable on</th>
+                                    <th scope="col" className="text-right">Refund Order Date</th>
+                                    <th scope="col" className="text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {refundRows.length === 0 && (
+                                    <tr>
+                                        <td colSpan={6} className="refund-ledger__empty">No non-zero refund amounts</td>
+                                    </tr>
+                                )}
+                                {refundRows.map(({ type, refund, amount, releasableOn, orderDate }, idx) => (
+                                    <tr key={type}>
+                                        <td data-label="No." className="refund-ledger__index">{idx + 1}</td>
+                                        <td data-label="Refund type" className="refund-ledger__name">{type}</td>
+                                        <td data-label="Amount" className="refund-ledger__amount">₹{amount.toLocaleString('en-IN')}</td>
+                                        <td data-label="Releasable on" className="refund-ledger__date">{releasableOn}</td>
+                                        <td data-label="Refund Order Date" className="refund-ledger__date">{orderDate}</td>
+                                        <td data-label="Action" className="refund-ledger__actions">
+                                            <div className="refund-ledger__actions-inner">
+                                                {refund && type === 'Additional SD' && (
+                                                    <>
+                                                        <a
+                                                            href={`/api/packages/${packageId}/application-pdf`}
+                                                            className="refund-ledger__action refund-ledger__action--print"
+                                                        >
+                                                            <FileText className="w-3 h-3" /> Application
+                                                        </a>
+                                                        <Link
+                                                            href={`/packages/${packageId}/print-additional-sd`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="refund-ledger__action refund-ledger__action--print"
+                                                        >
+                                                            <Printer className="w-3 h-3" /> Print
+                                                        </Link>
+                                                    </>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleStartEdit('depositRefund', undefined, type)}
+                                                    className={`refund-ledger__action ${refund ? 'refund-ledger__action--edit' : 'refund-ledger__action--add'}`}
+                                                >
+                                                    <Edit2 className="w-3 h-3" /> {refund ? 'Edit' : 'Add'}
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
+                </section>
                 )}
 
             </div>
