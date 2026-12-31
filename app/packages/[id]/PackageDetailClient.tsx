@@ -4770,12 +4770,14 @@ export default function PackageDetailClient({
                                             <div className="refund-ledger__actions-inner">
                                                 {refund && type === 'Additional SD' && (
                                                     <>
-                                                        <a
-                                                            href={`/api/packages/${packageId}/application-pdf`}
+                                                        <Link
+                                                            href={`/packages/${packageId}/print-application`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
                                                             className="refund-ledger__action refund-ledger__action--print"
                                                         >
                                                             <FileText className="w-3 h-3" /> Application
-                                                        </a>
+                                                        </Link>
                                                         <Link
                                                             href={`/packages/${packageId}/print-additional-sd`}
                                                             target="_blank"
