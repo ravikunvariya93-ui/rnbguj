@@ -10,7 +10,8 @@ export async function syncDtpTenderAmount(packageId: unknown, estimatedAmount: u
     if (!packageId || !Number.isFinite(amount) || amount <= 0) return;
     await DTP.updateOne(
         { tsId: { $in: [packageId, String(packageId)] } } as unknown as Parameters<typeof DTP.updateOne>[0],
-        { $set: { tenderAmount: amount } }
+        { $set: { tenderAmount: amount }, $setOnInsert: { tsId: packageId } },
+        { upsert: true }
     );
 }
 
