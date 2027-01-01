@@ -13,7 +13,13 @@ export async function buildDashboardFilter(params: ListPageSearchParams): Promis
 }> {
     const metadataFiltersArr: Record<string, unknown>[] = [];
     if (params.estimateConsultant) metadataFiltersArr.push({ estimateConsultant: params.estimateConsultant });
-    if (params.approvalYear) metadataFiltersArr.push({ approvalYear: params.approvalYear });
+    if (params.approvalYear) {
+        if (params.approvalYear === 'Unspecified') {
+            metadataFiltersArr.push({ $or: [{ approvalYear: { $exists: false } }, { approvalYear: null }, { approvalYear: '' }] });
+        } else {
+            metadataFiltersArr.push({ approvalYear: params.approvalYear });
+        }
+    }
     if (params.roadCategory) metadataFiltersArr.push({ roadCategory: params.roadCategory });
     if (params.workType) {
         const types = params.workType.split(',').map(t => t.trim()).filter(Boolean);

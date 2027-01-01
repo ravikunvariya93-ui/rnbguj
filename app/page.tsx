@@ -170,16 +170,22 @@ export default async function Home({ searchParams }: Props) {
         const year = String((work as { approvalYear?: unknown }).approvalYear || '').trim();
         if (key && year) approvalYearByWorkName.set(key, year);
     });
-    const yearsOfApproval = Array.from(new Set(approvalYearByWorkName.values())).sort();
+    const normalizedYear = (year: string) => year.trim() || 'Unspecified';
+    const yearsOfApproval = [
+        ...Array.from(new Set(Array.from(approvalYearByWorkName.values()).map(normalizedYear)))
+            .filter((year) => year !== 'Unspecified')
+            .sort(),
+        'Unspecified',
+    ];
     const packageApprovalYear = (pkg: PkgDoc): string => {
         const names = [pkg.packageName, ...(pkg.works || []).map((work) => work.workName)].filter(Boolean) as string[];
         for (const name of names) {
             const year = approvalYearByWorkName.get(normalizeString(name));
-            if (year) return year;
+            if (year) return normalizedYear(year);
         }
-        return '';
+        return 'Unspecified';
     };
-    const matchesSelectedYear = (year: string) => !selectedYear || year === selectedYear;
+    const matchesSelectedYear = (year: string) => !selectedYear || normalizedYear(year) === selectedYear;
     const yearQuery = selectedYear ? `&approvalYear=${encodeURIComponent(selectedYear)}` : '';
 
     const approvalByTenderId = new Map(
@@ -244,7 +250,7 @@ export default async function Home({ searchParams }: Props) {
     const summaryStats = { tsPending: 0, dtpPending: 0, pendingTender: 0, pendingProposal: 0, pendingApproval: 0, pendingLoa: 0, pendingWorkOrder: 0 };
     (allApprovedWorks as unknown as SearchApprovedWorkDoc[]).forEach((work) => {
         if (pendingTSIds.has(work._id.toString()) &&
-            matchesSelectedYear(String((work as { approvalYear?: unknown }).approvalYear || '').trim())) summaryStats.tsPending++;
+            matchesSelectedYear(normalizedYear(String((work as { approvalYear?: unknown }).approvalYear || '')))) summaryStats.tsPending++;
     });
     summaryStats.dtpPending = (allPackages as unknown as PkgDoc[]).filter(
         (pkg) => isRoadOrStructurePackage(pkg) && !packagesWithDTP.has(pkg._id.toString()) && matchesSelectedYear(packageApprovalYear(pkg))
