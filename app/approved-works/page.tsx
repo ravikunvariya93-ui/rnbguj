@@ -267,7 +267,7 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
             allPotentialWorksRaw,
         ] = await Promise.all([
             DTP.find({}).select('tsId dtpApprovalDate tenderAmount').lean(),
-            Tender.find({}).sort({ trialNo: 1 }).select('packageId proposalDate tenderApprovalDate').lean(),
+            Tender.find({}).sort({ trialNo: 1 }).select('packageId proposalDate tenderApprovalDate estimatedAmount contractPrice').lean(),
             Approval.find({}).select('tenderId proposalDate tenderApprovalDate notRequired').lean(),
             LOA.find({}).select('tenderId').lean(),
             WorkOrder.find({}).select('loaId').lean(),
