@@ -111,8 +111,8 @@ function parseBoqUniversal(pdfData: PdfRawData): BoqItem[] {
                 if (second && isNum(second.text) && third && unitRegex.test(third.text)) {
                     styleAVotes++;
                 } else {
-                    const hasQtyAt20 = line.texts.some((t: VisualText) => t.x >= 19.0 && t.x <= 25.0 && isNum(t.text));
-                    const hasAmtAt31 = line.texts.some((t: VisualText) => t.x >= 30.0 && isNum(t.text));
+                    const hasQtyAt20 = line.texts.some((t: VisualText) => t.x >= 21.0 && t.x <= 25.0 && isNum(t.text));
+                    const hasAmtAt31 = line.texts.some((t: VisualText) => t.x >= 29.5 && isNum(t.text));
                     if (hasQtyAt20 && hasAmtAt31) {
                         styleBVotes++;
                     }
@@ -130,15 +130,15 @@ function parseBoqUniversal(pdfData: PdfRawData): BoqItem[] {
             if (/Name of Party/i.test(p.pageStr) || /Opening Committee/i.test(p.pageStr)) continue;
 
             // Pass 1: identify all data lines on this page
-            const dataLineInfos: { lIdx: number; first: VisualText; qtyText: VisualText; rateTexts: VisualText[]; amtText: VisualText; unitText: VisualText | undefined }[] = [];
+            const dataLineInfos: { lIdx: number; first: VisualText; qtyText: VisualText; rateTexts: VisualText[]; amtText: VisualText; unit: string | undefined }[] = [];
             for (let lIdx = 0; lIdx < p.lines.length; lIdx++) {
                 const line = p.lines[lIdx];
                 const lineStr = line.texts.map((t: VisualText) => t.text).join(' ');
                 if (headerRe.test(lineStr.trim())) continue;
                 if (descHeaderRe.test(lineStr)) continue;
 
-                const qtyText = line.texts.find((t: VisualText) => t.x >= 19.0 && t.x <= 25.0 && isNum(t.text));
-                const amtText = line.texts.find((t: VisualText) => t.x >= 30.5 && isNum(t.text));
+                const qtyText = line.texts.find((t: VisualText) => t.x >= 21.0 && t.x <= 25.0 && isNum(t.text));
+                const amtText = line.texts.find((t: VisualText) => t.x >= 29.5 && isNum(t.text));
                 if (!qtyText || !amtText) continue;
 
                 // Find item number: first digit text at x <= 7.0 on this line
@@ -167,33 +167,27 @@ function parseBoqUniversal(pdfData: PdfRawData): BoqItem[] {
                 const isDuplicate = dataLineInfos.some(d => d.first.text === first.text && Math.abs(d.lIdx - lIdx) < 10);
                 if (isDuplicate) continue;
 
-                const unitText = line.texts.find((t: VisualText) => t.x >= 21.5 && t.x <= 24.5 && /^[A-Za-z.()]+$/i.test(t.text) && !/^(Total|Page|Rupees|Rates)/i.test(t.text));
-                const rateTexts = line.texts.filter((t: VisualText) => t.x >= 26.5 && t.x <= 31.5 && isNum(t.text));
+                const unitCandidates = line.texts.filter((t: VisualText) => t.x >= 21.5 && t.x <= 25.5 && /^[A-Za-z.()]+$/i.test(t.text) && !/^(Total|Page|Rupees|Rates)/i.test(t.text));
+                const unitText = unitCandidates.find((t: VisualText) => unitRegex.test(t.text) && !/^One$/i.test(t.text)) || unitCandidates[0];
+                let resolvedUnit = unitText ? unitText.text : undefined;
+                if (!resolvedUnit || /^One$/i.test(resolvedUnit)) {
+                    for (let k = lIdx + 1; k < Math.min(lIdx + 4, p.lines.length) && (!resolvedUnit || /^One$/i.test(resolvedUnit)); k++) {
+                        if (Math.abs((p.lines[k].y ?? 0) - (line.y ?? 0)) > 2.0) break;
+                        const followUnit = p.lines[k].texts.find((t: VisualText) => t.x >= 21.5 && t.x <= 25.5 && unitRegex.test(t.text) && !/^One$/i.test(t.text));
+                        if (followUnit) resolvedUnit = followUnit.text;
+                    }
+                }
+                const rateTexts = line.texts.filter((t: VisualText) => t.x >= 26.0 && t.x < 29.5 && isNum(t.text));
 
-                dataLineInfos.push({ lIdx, first, qtyText, rateTexts, amtText, unitText });
+                dataLineInfos.push({ lIdx, first, qtyText, rateTexts, amtText, unit: resolvedUnit });
             }
 
             // Pass 2: for each data line, collect description from lines before and after
             for (let d = 0; d < dataLineInfos.length; d++) {
-                const { lIdx, first, qtyText, rateTexts, amtText, unitText } = dataLineInfos[d];
-                const prevDataLIdx = d > 0 ? dataLineInfos[d - 1].lIdx : -1;
+                const { lIdx, first, qtyText, rateTexts, amtText, unit } = dataLineInfos[d];
                 const nextDataLIdx = d < dataLineInfos.length - 1 ? dataLineInfos[d + 1].lIdx : p.lines.length;
 
                 const descParts: string[] = [];
-
-                // Collect description from lines BETWEEN previous data line and current
-                for (let k = prevDataLIdx + 1; k < lIdx; k++) {
-                    const descLine = p.lines[k];
-                    const descLineStr = descLine.texts.map((t: VisualText) => t.text).join(' ');
-                    if (headerRe.test(descLineStr.trim())) continue;
-                    if (descHeaderRe.test(descLineStr)) continue;
-                    if (/Name of Party|Opening Committee/i.test(descLineStr)) continue;
-                    if (/Name of work|Item Description Quantities|Item\s+No\s|In Figure|In Words|Page\s+\d+\s*\//i.test(descLineStr)) continue;
-
-                    descLine.texts
-                        .filter((t: VisualText) => t.x >= 3.0 && t.x < qtyText.x && !/Name of work|Item Description|In Figure|In Words|Page\s+\d/i.test(t.text))
-                        .forEach((t: VisualText) => descParts.push(t.text));
-                }
 
                 // Collect description text on the current data line itself
                 p.lines[lIdx].texts
@@ -220,7 +214,7 @@ function parseBoqUniversal(pdfData: PdfRawData): BoqItem[] {
                     itemNo: first.text,
                     description: descParts.join(' ').replace(/\s+/g, ' ').trim(),
                     quantity: q,
-                    unit: unitText ? unitText.text : 'Nos',
+                    unit: unit || 'Nos',
                     rate: r,
                     amount: a,
                     itemType: 'Standard'
