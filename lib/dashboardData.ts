@@ -28,7 +28,7 @@ const getDashboardBaseDataCached = unstable_cache(
       allWorkOrders,
     ] = await Promise.all([
       Package.find({}).select('_id packageName workType works.workName').lean(),
-      ApprovedWork.find(approvedWorkFilter as unknown as Parameters<typeof ApprovedWork.find>[0]).select('_id workName').lean(),
+      ApprovedWork.find(approvedWorkFilter as unknown as Parameters<typeof ApprovedWork.find>[0]).select('_id workName approvalYear').lean(),
       TechnicalSanction.find({}).select('workName').lean(),
       DTP.find({}).select('tsId dtpApprovalDate tenderAmount').lean(),
       Tender.find({}).select('_id packageId proposalDate tenderApprovalDate acceptanceLetterDate workOrderDate estimatedAmount contractPrice cancelled').lean(),
@@ -47,7 +47,7 @@ const getDashboardBaseDataCached = unstable_cache(
       allWorkOrders,
     };
   },
-  ['dashboard:base:v1'],
+  ['dashboard:base:v2'],
   { revalidate: 20 },
 );
 
