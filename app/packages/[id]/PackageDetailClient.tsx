@@ -3487,25 +3487,22 @@ export default function PackageDetailClient({
                             {editingSection === 'loa' ? (
                                 <form onSubmit={handleSaveLoa} className="space-y-2.5">
                                     <div className="overflow-x-auto">
-                                        <table className="excel-table">
+                                        <table className="excel-table table-fixed">
                                             <tbody>
                                                 <tr>
                                                     <td className="excel-label">Acceptance Letter WS No.</td>
-                                                    <td className="excel-value w-[30%]">
+                                                    <td className="excel-value">
                                                         <input type="text" name="acceptanceLetterWorksheetNo" value={loaForm.acceptanceLetterWorksheetNo} onChange={handleLoaFieldChange} className="excel-cell-input" />
                                                     </td>
                                                     <td className="excel-label">Acceptance Letter Date</td>
-                                                    <td className="excel-value w-[30%]">
+                                                    <td className="excel-value">
                                                         <input type="text" placeholder="DD/MM/YYYY" name="acceptanceLetterDate" value={loaForm.acceptanceLetterDate} onChange={handleLoaFieldChange} className="excel-cell-input" />
                                                     </td>
-                                                </tr>
-                                                <tr>
                                                     <td className="excel-label">Duration of Work (Months)</td>
-                                                    <td className="excel-value" colSpan={3}>
+                                                    <td className="excel-value">
                                                         <input type="number" name="workDurationMonths" value={loaForm.workDurationMonths} onChange={handleLoaFieldChange} className="excel-cell-input" />
                                                     </td>
                                                 </tr>
-
                                             </tbody>
                                         </table>
                                     </div>
@@ -3517,18 +3514,16 @@ export default function PackageDetailClient({
                             ) : loa ? (
                                 <>
                                     <div className="overflow-x-auto">
-                                        <table className="excel-table">
+                                        <table className="excel-table table-fixed">
                                             <tbody>
                                                 <tr>
                                                     <td className="excel-label">Acceptance Letter WS No.</td>
-                                                    <td className="excel-value w-[30%] font-mono">{loa.acceptanceLetterWorksheetNo || '-'}</td>
+                                                    <td className="excel-value font-mono">{loa.acceptanceLetterWorksheetNo || '-'}</td>
                                                     <td className="excel-label">Acceptance Letter Date</td>
-                                                    <td className="excel-value w-[30%]">{loa.acceptanceLetterDate ? new Date(loa.acceptanceLetterDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
-                                                </tr>
-                                                <tr>
+                                                    <td className="excel-value">{loa.acceptanceLetterDate ? new Date(loa.acceptanceLetterDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
                                                     <td className="excel-label">Duration of Work</td>
-                                                    <td className="excel-value" colSpan={3}>
-                                                        <div className="flex items-center justify-between gap-2">
+                                                    <td className="excel-value">
+                                                        <div className="flex flex-wrap items-center justify-between gap-1.5">
                                                             <span>{loa.workDurationMonths ? `${loa.workDurationMonths} Months` : '-'}</span>
                                                             <Link
                                                                 href={`/packages/${packageId}/print-loa`}
