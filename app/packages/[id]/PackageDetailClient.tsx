@@ -2865,23 +2865,23 @@ export default function PackageDetailClient({
                             {editingSection === 'dtp' ? (
                                 <form onSubmit={handleSaveDtp} className="space-y-4">
                                     <div className="overflow-x-auto">
-                                        <table className="excel-table">
+                                        <table className="excel-table table-fixed">
                                             <tbody>
                                                 <tr>
                                                     <td className="excel-label">WS No. of Sending DTP for Approval</td>
-                                                    <td className="excel-value w-[30%]">
+                                                    <td className="excel-value">
                                                         <input type="text" name="dtpSendingNo" value={dtpForm.dtpSendingNo} onChange={handleDtpFieldChange} className="excel-cell-input" />
                                                     </td>
                                                     <td className="excel-label">DTP Sending Date</td>
-                                                    <td className="excel-value w-[30%]">
+                                                    <td className="excel-value">
                                                         <input type="text" placeholder="DD/MM/YYYY" name="dtpSendingDate" value={dtpForm.dtpSendingDate} onChange={handleDtpFieldChange} className="excel-cell-input" />
+                                                    </td>
+                                                    <td className="excel-label">Tender Amount (₹)</td>
+                                                    <td className="excel-value">
+                                                        <input type="number" name="tenderAmount" value={dtpForm.tenderAmount} onChange={handleDtpFieldChange} step="0.01" className="excel-cell-input text-right font-mono" />
                                                     </td>
                                                 </tr>
                                                 <tr>
-                                                    <td className="excel-label">Tender Amount (₹)</td>
-                                                    <td className="excel-value w-[30%]">
-                                                        <input type="number" name="tenderAmount" value={dtpForm.tenderAmount} onChange={handleDtpFieldChange} step="0.01" className="excel-cell-input text-right font-mono" />
-                                                    </td>
                                                     <td className="excel-label">DTP Approving Authority</td>
                                                     <td className="excel-value">
                                                         <select name="dtpApprovingAuthority" value={dtpForm.dtpApprovingAuthority} onChange={handleDtpFieldChange} className="excel-cell-select">
@@ -2891,8 +2891,6 @@ export default function PackageDetailClient({
                                                             <option value="Road and Building Department">Road and Building Department</option>
                                                         </select>
                                                     </td>
-                                                </tr>
-                                                <tr>
                                                     <td className="excel-label">DTP Approval No.</td>
                                                     <td className="excel-value">
                                                         <input type="text" name="dtpApprovalNo" value={dtpForm.dtpApprovalNo} onChange={handleDtpFieldChange} className="excel-cell-input" />
@@ -2904,7 +2902,7 @@ export default function PackageDetailClient({
                                                 </tr>
                                                 <tr>
                                                     <td className="excel-label">Remarks</td>
-                                                    <td className="excel-value" colSpan={3}>
+                                                    <td className="excel-value" colSpan={5}>
                                                         <textarea name="remarks" value={dtpForm.remarks} onChange={handleDtpFieldChange} rows={2} className="excel-cell-input" />
                                                     </td>
                                                 </tr>
@@ -2919,21 +2917,19 @@ export default function PackageDetailClient({
                             ) : dtp ? (
                                 <div>
                                     <div className="overflow-x-auto">
-                                        <table className="excel-table">
+                                        <table className="excel-table table-fixed">
                                             <tbody>
                                                 <tr>
                                                     <td className="excel-label">WS No. of Sending DTP for Approval</td>
-                                                    <td className="excel-value w-[30%] font-mono">{dtp.dtpSendingNo || '-'}</td>
+                                                    <td className="excel-value font-mono">{dtp.dtpSendingNo || '-'}</td>
                                                     <td className="excel-label">DTP Sending Date</td>
-                                                    <td className="excel-value w-[30%]">{dtp.dtpSendingDate ? new Date(dtp.dtpSendingDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
+                                                    <td className="excel-value">{dtp.dtpSendingDate ? new Date(dtp.dtpSendingDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
+                                                    <td className="excel-label">Tender Amount</td>
+                                                    <td className="excel-value text-emerald-800 font-bold font-mono">₹{dtp.tenderAmount ? dtp.tenderAmount.toLocaleString('en-IN') : '-'}</td>
                                                 </tr>
                                                 <tr>
-                                                    <td className="excel-label">Tender Amount</td>
-                                                    <td className="excel-value w-[30%] text-emerald-800 font-bold font-mono">₹{dtp.tenderAmount ? dtp.tenderAmount.toLocaleString('en-IN') : '-'}</td>
                                                     <td className="excel-label">DTP Approving Authority</td>
                                                     <td className="excel-value">{dtp.dtpApprovingAuthority || '-'}</td>
-                                                </tr>
-                                                <tr>
                                                     <td className="excel-label">DTP Approval No.</td>
                                                     <td className="excel-value font-mono">{dtp.dtpApprovalNo || '-'}</td>
                                                     <td className="excel-label">DTP Approval Date</td>
@@ -2941,7 +2937,7 @@ export default function PackageDetailClient({
                                                 </tr>
                                                 <tr>
                                                     <td className="excel-label">Remarks</td>
-                                                    <td className="excel-value" colSpan={3}>{dtp.remarks || '-'}</td>
+                                                    <td className="excel-value" colSpan={5}>{dtp.remarks || '-'}</td>
                                                 </tr>
                                             </tbody>
                                         </table>
@@ -3030,20 +3026,24 @@ export default function PackageDetailClient({
                                         </div>
                                     </div>
                                     <div className="overflow-x-auto">
-                                        <table className="excel-table">
+                                        <table className="excel-table table-fixed">
                                             <tbody>
                                                 <tr>
                                                     <td className="excel-label">Tender ID</td>
-                                                    <td className="excel-value w-[30%]">
+                                                    <td className="excel-value">
                                                         <input type="text" name="tenderId" value={tenderForm.tenderId} onChange={handleTenderFieldChange} className="excel-cell-input" />
                                                     </td>
                                                     <td className="excel-label">Tender Notice Year</td>
-                                                    <td className="excel-value w-[30%]">
+                                                    <td className="excel-value">
                                                         <select name="tenderNoticeYear" value={tenderForm.tenderNoticeYear} onChange={handleTenderFieldChange} className="excel-cell-select">
                                                             <option value="2024-25">2024-25</option>
                                                             <option value="2025-26">2025-26</option>
                                                             <option value="2026-27">2026-27</option>
                                                         </select>
+                                                    </td>
+                                                    <td className="excel-label">Trial No.</td>
+                                                    <td className="excel-value">
+                                                        <input type="number" name="trialNo" value={tenderForm.trialNo} onChange={handleTenderFieldChange} className="excel-cell-input font-mono" />
                                                     </td>
                                                 </tr>
                                                 <tr>
@@ -3055,12 +3055,6 @@ export default function PackageDetailClient({
                                                             <input type="text" name="srNo" placeholder="Sr" value={tenderForm.srNo} onChange={handleTenderFieldChange} className="excel-cell-input w-1/3" />
                                                         </div>
                                                     </td>
-                                                    <td className="excel-label">Trial No.</td>
-                                                    <td className="excel-value">
-                                                        <input type="number" name="trialNo" value={tenderForm.trialNo} onChange={handleTenderFieldChange} className="excel-cell-input font-mono" />
-                                                    </td>
-                                                </tr>
-                                                <tr>
                                                     <td className="excel-label">Creation Date</td>
                                                     <td className="excel-value">
                                                         <input type="text" placeholder="DD/MM/YYYY" name="tenderCreationDate" value={tenderForm.tenderCreationDate} onChange={handleTenderFieldChange} className="excel-cell-input" />
@@ -3077,11 +3071,9 @@ export default function PackageDetailClient({
                                                     </td>
                                                     <td className="excel-label">Tender Validity Date</td>
                                                     <td className="excel-value bg-amber-100/40 font-mono text-slate-700 px-3 py-2 font-bold select-none">{tenderForm.tenderValidityDate || '-'}</td>
-                                                </tr>
-                                                <tr>
                                                     <td className="excel-label">Tender Cancelled</td>
-                                                    <td className="excel-value" colSpan={3}>
-                                                        <div className="flex items-center gap-4 px-2">
+                                                    <td className="excel-value">
+                                                        <div className="flex items-center gap-2 px-1">
                                                             <input type="checkbox" name="cancelled" checked={tenderForm.cancelled} onChange={handleTenderFieldChange} className="w-4 h-4 text-emerald-600 border-slate-300 rounded cursor-pointer animate-none" />
                                                             {tenderForm.cancelled && (
                                                                 <select name="cancellationReason" value={tenderForm.cancellationReason} onChange={handleTenderFieldChange} className="excel-cell-select py-0.5 border-amber-200">
@@ -3097,7 +3089,7 @@ export default function PackageDetailClient({
                                                 </tr>
                                                 <tr>
                                                     <td className="excel-label">Agency / Contractor</td>
-                                                    <td className="excel-value" colSpan={3}>
+                                                    <td className="excel-value" colSpan={5}>
                                                         <div className="flex gap-2 items-center p-1">
                                                             <div className="flex-grow">
                                                                 <SearchableSelect
@@ -3136,11 +3128,9 @@ export default function PackageDetailClient({
                                                 </tr>
                                                 <tr>
                                                     <td className="excel-label">Tender Amount (₹)</td>
-                                                    <td className="excel-value font-mono font-bold text-emerald-800" colSpan={3}>
+                                                    <td className="excel-value font-mono font-bold text-emerald-800">
                                                         {dtp?.tenderAmount ? `₹${Number(dtp.tenderAmount).toLocaleString('en-IN')}` : <span className="text-amber-600 font-normal italic">DTP Tender Amount not set</span>}
                                                     </td>
-                                                </tr>
-                                                <tr>
                                                     <td className="excel-label">Above / Below (Word)</td>
                                                     <td className="excel-value">
                                                         <select name="aboveBelowInWord" value={tenderForm.aboveBelowInWord} onChange={handleTenderFieldChange} className="excel-cell-select">
@@ -3156,11 +3146,9 @@ export default function PackageDetailClient({
                                                 </tr>
                                                 <tr>
                                                     <td className="excel-label">Final Contract Price</td>
-                                                    <td className="excel-value font-bold font-mono text-emerald-800" colSpan={3}>
+                                                    <td className="excel-value font-bold font-mono text-emerald-800">
                                                         <input type="number" name="contractPrice" value={tenderForm.contractPrice} onChange={handleTenderFieldChange} step="0.01" className="excel-cell-input font-bold text-emerald-800 text-right font-mono" />
                                                     </td>
-                                                </tr>
-                                                <tr>
                                                     <td className="excel-label">Remarks</td>
                                                     <td className="excel-value" colSpan={3}>
                                                         <textarea name="remarks" value={tenderForm.remarks} onChange={handleTenderFieldChange} rows={2} className="excel-cell-input" />
@@ -3216,23 +3204,19 @@ export default function PackageDetailClient({
                                         </div>
                                     )}
 
-                                    <table className="excel-table">
+                                    <table className="excel-table table-fixed">
                                         <tbody>
                                             <tr>
                                                 <td className="excel-label">Tender ID</td>
-                                                <td className="excel-value w-[30%]">{displayTender.tenderId || '-'}</td>
+                                                <td className="excel-value font-mono">{displayTender.tenderId || '-'}</td>
                                                 <td className="excel-label">Tender Notice Year</td>
-                                                <td className="excel-value w-[30%]">{displayTender.tenderNoticeYear || '-'}</td>
+                                                <td className="excel-value">{displayTender.tenderNoticeYear || '-'}</td>
+                                                <td className="excel-label">Notice / Sr No.</td>
+                                                <td className="excel-value">No: {displayTender.noticeNo || '-'} &nbsp;|&nbsp; Sr: {displayTender.srNo || '-'}</td>
                                             </tr>
                                             <tr>
-                                                <td className="excel-label">Notice / Sr No.</td>
-                                                <td className="excel-value">
-                                                    No: {displayTender.noticeNo || '-'} &nbsp;|&nbsp; Sr: {displayTender.srNo || '-'}
-                                                </td>
                                                 <td className="excel-label">Trial No.</td>
                                                 <td className="excel-value font-mono">{displayTender.trialNo || '-'}</td>
-                                            </tr>
-                                            <tr>
                                                 <td className="excel-label">Creation Date</td>
                                                 <td className="excel-value">{displayTender.tenderCreationDate ? new Date(displayTender.tenderCreationDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
                                                 <td className="excel-label">Last Submission Date</td>
@@ -3243,10 +3227,8 @@ export default function PackageDetailClient({
                                                 <td className="excel-value">{displayTender.tenderOpeningDate ? new Date(displayTender.tenderOpeningDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
                                                 <td className="excel-label">Tender Validity Date</td>
                                                 <td className="excel-value font-mono">{displayTender.tenderValidityDate ? new Date(displayTender.tenderValidityDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
-                                            </tr>
-                                            <tr>
                                                 <td className="excel-label">Contractor Name</td>
-                                                <td className="excel-value" colSpan={3}>{displayTender.contractorName || '-'}</td>
+                                                <td className="excel-value">{displayTender.contractorName || '-'}</td>
                                             </tr>
                                             <tr>
                                                 <td className="excel-label">Tender Amount</td>
@@ -3259,14 +3241,12 @@ export default function PackageDetailClient({
                                                         ? `${displayTender.aboveBelowPercentage}% ${displayTender.aboveBelowInWord || ''}` 
                                                         : (displayTender.aboveBelowInWord || '-')}
                                                 </td>
-                                            </tr>
-                                            <tr>
                                                 <td className="excel-label">Final Contract Price</td>
-                                                <td className="excel-value text-emerald-800 font-bold font-mono" colSpan={3}>₹{displayTender.contractPrice ? Number(displayTender.contractPrice).toLocaleString('en-IN') : '-'}</td>
+                                                <td className="excel-value text-emerald-800 font-bold font-mono">₹{displayTender.contractPrice ? Number(displayTender.contractPrice).toLocaleString('en-IN') : '-'}</td>
                                             </tr>
                                             <tr>
                                                 <td className="excel-label">Remarks</td>
-                                                <td className="excel-value" colSpan={3}>{displayTender.remarks || '-'}</td>
+                                                <td className="excel-value" colSpan={5}>{displayTender.remarks || '-'}</td>
                                             </tr>
                                         </tbody>
                                     </table>
@@ -3643,11 +3623,11 @@ export default function PackageDetailClient({
                         {editingSection === 'workOrder' ? (
                             <form onSubmit={handleSaveWorkOrder} className="space-y-4">
                                 <div className="overflow-x-auto">
-                                    <table className="excel-table">
+                                    <table className="excel-table table-fixed">
                                         <tbody>
                                             <tr>
                                                 <td className="excel-label">Requirement</td>
-                                                <td className="excel-value" colSpan={3}>
+                                                <td className="excel-value" colSpan={5}>
                                                     <label className="inline-flex items-center gap-2 cursor-pointer py-1">
                                                         <input 
                                                             type="checkbox" 
@@ -3663,11 +3643,11 @@ export default function PackageDetailClient({
                                             {!woForm.notRequired && (
                                                 <>
                                                     <tr className="bg-emerald-100/90">
-                                                        <th colSpan={4} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">Agreement Details</th>
+                                                        <th colSpan={6} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">Agreement Details</th>
                                                     </tr>
                                                     <tr>
                                                         <td className="excel-label">Agreement Year</td>
-                                                        <td className="excel-value w-[30%]">
+                                                        <td className="excel-value">
                                                             <select name="agreementYear" value={woForm.agreementYear} onChange={handleWoFieldChange} className="excel-cell-select">
                                                                 <option value="2024-25">2024-25</option>
                                                                 <option value="2025-26">2025-26</option>
@@ -3675,19 +3655,17 @@ export default function PackageDetailClient({
                                                             </select>
                                                         </td>
                                                         <td className="excel-label">Agreement No.</td>
-                                                        <td className="excel-value w-[30%]">
+                                                        <td className="excel-value">
                                                             <input type="text" name="agreementNo" value={woForm.agreementNo} onChange={handleWoFieldChange} className="excel-cell-input" />
                                                         </td>
-                                                    </tr>
-                                                    <tr>
                                                         <td className="excel-label">Agreement Date</td>
-                                                        <td className="excel-value" colSpan={3}>
+                                                        <td className="excel-value">
                                                             <input type="text" placeholder="DD/MM/YYYY" name="agreementDate" value={woForm.agreementDate || ''} onChange={handleWoFieldChange} className="excel-cell-input" />
                                                         </td>
                                                     </tr>
 
                                                     <tr className="bg-emerald-100/90">
-                                                        <th colSpan={4} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">Security Deposit Details</th>
+                                                        <th colSpan={6} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">Security Deposits</th>
                                                     </tr>
                                                     <tr>
                                                         <td className="excel-label">SD Type</td>
@@ -3697,7 +3675,7 @@ export default function PackageDetailClient({
                                                                 <option value="Bank Guarantee">Bank Guarantee</option>
                                                             </select>
                                                         </td>
-                                                        <td className="excel-label">Bank Name</td>
+                                                        <td className="excel-label">SD Bank Name</td>
                                                         <td className="excel-value">
                                                             <div className="flex gap-2 items-center">
                                                                 <div className="flex-grow">
@@ -3716,28 +3694,20 @@ export default function PackageDetailClient({
                                                                 <button type="button" onClick={() => { setActiveBankField('security'); setIsBankModalOpen(true); }} className="px-2 py-1 text-[10px] font-bold text-white bg-emerald-600 rounded-md whitespace-nowrap cursor-pointer hover:bg-emerald-700">+ Add</button>
                                                             </div>
                                                         </td>
-                                                    </tr>
-                                                    <tr>
                                                         <td className="excel-label">SD Number</td>
                                                         <td className="excel-value">
                                                             <input type="text" name="securityDepositNumber" value={woForm.securityDepositNumber} onChange={handleWoFieldChange} className="excel-cell-input" />
                                                         </td>
+                                                    </tr>
+                                                    <tr>
                                                         <td className="excel-label">SD Amount (₹)</td>
                                                         <td className="excel-value">
                                                             <input type="number" name="securityDepositAmount" value={woForm.securityDepositAmount} onChange={handleWoFieldChange} className="excel-cell-input font-mono" />
                                                         </td>
-                                                    </tr>
-                                                    <tr>
                                                         <td className="excel-label">SD Date</td>
-                                                        <td className="excel-value" colSpan={3}>
+                                                        <td className="excel-value">
                                                             <input type="text" placeholder="DD/MM/YYYY" name="securityDepositDate" value={woForm.securityDepositDate} onChange={handleWoFieldChange} className="excel-cell-input" />
                                                         </td>
-                                                    </tr>
-
-                                                    <tr className="bg-emerald-100/90">
-                                                        <th colSpan={4} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">Additional Security Deposit (ASD)</th>
-                                                    </tr>
-                                                    <tr>
                                                         <td className="excel-label">ASD Type</td>
                                                         <td className="excel-value">
                                                             <select name="additionalSecurityDepositType" value={woForm.additionalSecurityDepositType} onChange={handleWoFieldChange} className="excel-cell-select">
@@ -3745,7 +3715,9 @@ export default function PackageDetailClient({
                                                                 <option value="Bank Guarantee">Bank Guarantee</option>
                                                             </select>
                                                         </td>
-                                                        <td className="excel-label">Bank Name</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td className="excel-label">ASD Bank Name</td>
                                                         <td className="excel-value">
                                                             <div className="flex gap-2 items-center">
                                                                 <div className="flex-grow">
@@ -3764,8 +3736,6 @@ export default function PackageDetailClient({
                                                                 <button type="button" onClick={() => { setActiveBankField('additional'); setIsBankModalOpen(true); }} className="px-2 py-1 text-[10px] font-bold text-white bg-emerald-600 rounded-md whitespace-nowrap cursor-pointer hover:bg-emerald-700">+ Add</button>
                                                             </div>
                                                         </td>
-                                                    </tr>
-                                                    <tr>
                                                         <td className="excel-label">ASD Number</td>
                                                         <td className="excel-value">
                                                             <input type="text" name="additionalSecurityDepositNumber" value={woForm.additionalSecurityDepositNumber} onChange={handleWoFieldChange} className="excel-cell-input" />
@@ -3777,13 +3747,13 @@ export default function PackageDetailClient({
                                                     </tr>
                                                     <tr>
                                                         <td className="excel-label">ASD Date</td>
-                                                        <td className="excel-value" colSpan={3}>
+                                                        <td className="excel-value" colSpan={5}>
                                                             <input type="text" placeholder="DD/MM/YYYY" name="additionalSecurityDepositDate" value={woForm.additionalSecurityDepositDate} onChange={handleWoFieldChange} className="excel-cell-input" />
                                                         </td>
                                                     </tr>
 
                                                     <tr className="bg-emerald-100/90">
-                                                        <th colSpan={4} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">Work Order Issuance Timelines</th>
+                                                        <th colSpan={6} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">Work Order Issuance Timelines & File</th>
                                                     </tr>
                                                     <tr>
                                                         <td className="excel-label">Work Order WS No.</td>
@@ -3794,22 +3764,16 @@ export default function PackageDetailClient({
                                                         <td className="excel-value">
                                                             <input type="text" placeholder="DD/MM/YYYY" name="workOrderDate" value={woForm.workOrderDate} onChange={handleWoFieldChange} className="excel-cell-input" />
                                                         </td>
-                                                    </tr>
-                                                    <tr>
                                                         <td className="excel-label">Time Limit Starts From</td>
                                                         <td className="excel-value">
                                                             <input type="text" placeholder="DD/MM/YYYY" name="timeLimitStartsFrom" value={woForm.timeLimitStartsFrom} onChange={handleWoFieldChange} className="excel-cell-input" />
                                                         </td>
+                                                    </tr>
+                                                    <tr>
                                                         <td className="excel-label">Stipulated Completion Date</td>
                                                         <td className="excel-value font-semibold text-slate-700 bg-transparent px-3 py-2">
                                                             {woForm.stipulatedCompletionDate || '-'}
                                                         </td>
-                                                    </tr>
-
-                                                    <tr className="bg-emerald-100/90">
-                                                        <th colSpan={4} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">File</th>
-                                                    </tr>
-                                                    <tr>
                                                         <td className="excel-label">File Sent On Date</td>
                                                         <td className="excel-value">
                                                             <input type="text" placeholder="DD/MM/YYYY" name="fileSentOnDate" value={woForm.fileSentOnDate} onChange={handleWoFieldChange} className="excel-cell-input" />
@@ -3838,50 +3802,61 @@ export default function PackageDetailClient({
                                 ) : (
                                     <>
                                         <div className="overflow-x-auto">
-                                            <table className="excel-table">
+                                            <table className="excel-table table-fixed">
                                                 <tbody>
                                                     <tr className="bg-emerald-100/90">
-                                                        <th colSpan={4} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">Agreement & Work Order</th>
+                                                        <th colSpan={6} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">Agreement & Work Order</th>
                                                     </tr>
                                                     <tr>
-                                                        <td className="excel-label">Agreement Details</td>
-                                                        <td className="excel-value w-[30%]" colSpan={3}>No: {workOrder.agreementNo || '-'} &nbsp;|&nbsp; Date: {workOrder.agreementDate ? new Date(workOrder.agreementDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
+                                                        <td className="excel-label">Agreement No.</td>
+                                                        <td className="excel-value font-mono">{workOrder.agreementNo || '-'}</td>
+                                                        <td className="excel-label">Agreement Date</td>
+                                                        <td className="excel-value">{workOrder.agreementDate ? new Date(workOrder.agreementDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
+                                                        <td className="excel-label">Work Order WS No.</td>
+                                                        <td className="excel-value font-mono">{workOrder.workOrderWorksheetNo || '-'}</td>
                                                     </tr>
                                                     <tr>
-                                                        <td className="excel-label">Work Order Details</td>
-                                                        <td className="excel-value font-mono" colSpan={3}>WS No: {workOrder.workOrderWorksheetNo || '-'} &nbsp;|&nbsp; Date: {workOrder.workOrderDate ? new Date(workOrder.workOrderDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
-                                                    </tr>
-                                                    <tr>
+                                                        <td className="excel-label">Work Order Date</td>
+                                                        <td className="excel-value">{workOrder.workOrderDate ? new Date(workOrder.workOrderDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
                                                         <td className="excel-label">Time Limit Starts From</td>
-                                                        <td className="excel-value w-[30%]">{workOrder.timeLimitStartsFrom ? new Date(workOrder.timeLimitStartsFrom).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
+                                                        <td className="excel-value">{workOrder.timeLimitStartsFrom ? new Date(workOrder.timeLimitStartsFrom).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
                                                         <td className="excel-label">Stipulated Completion Date</td>
-                                                        <td className="excel-value w-[30%]">{workOrder.stipulatedCompletionDate ? new Date(workOrder.stipulatedCompletionDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
+                                                        <td className="excel-value">{workOrder.stipulatedCompletionDate ? new Date(workOrder.stipulatedCompletionDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
                                                     </tr>
                                                     <tr className="bg-emerald-100/90">
-                                                        <th colSpan={4} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">Security Deposits</th>
+                                                        <th colSpan={6} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">Security Deposits & File</th>
                                                     </tr>
                                                     <tr>
-                                                        <td className="excel-label">Security Deposit</td>
-                                                        <td className="excel-value font-mono" colSpan={3}>
-                                                            Type: {workOrder.securityDepositType || '-'} &nbsp;|&nbsp; Bank: {workOrder.securityDepositBankName || '-'} &nbsp;|&nbsp; No: {workOrder.securityDepositNumber || '-'} &nbsp;|&nbsp; Amount: <strong className="text-emerald-900">₹{workOrder.securityDepositAmount?.toLocaleString('en-IN') || 0}</strong>
-                                                        </td>
-                                                    </tr>
-                                                    {Number(workOrder.additionalSecurityDepositAmount || 0) > 0 && (
-                                                        <tr>
-                                                            <td className="excel-label">Additional SD</td>
-                                                            <td className="excel-value font-mono" colSpan={3}>
-                                                                Type: {workOrder.additionalSecurityDepositType || '-'} &nbsp;|&nbsp; Bank: {workOrder.additionalSecurityDepositBankName || '-'} &nbsp;|&nbsp; No: {workOrder.additionalSecurityDepositNumber || '-'} &nbsp;|&nbsp; Amount: <strong className="text-emerald-900">₹{workOrder.additionalSecurityDepositAmount?.toLocaleString('en-IN') || 0}</strong>
-                                                            </td>
-                                                        </tr>
-                                                    )}
-                                                    <tr className="bg-emerald-100/90">
-                                                        <th colSpan={4} className="px-4 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100/90 border-b border-emerald-200 text-left uppercase tracking-wider">File</th>
+                                                        <td className="excel-label">SD Type</td>
+                                                        <td className="excel-value">{workOrder.securityDepositType || '-'}</td>
+                                                        <td className="excel-label">SD Bank</td>
+                                                        <td className="excel-value">{workOrder.securityDepositBankName || '-'}</td>
+                                                        <td className="excel-label">SD Number</td>
+                                                        <td className="excel-value font-mono">{workOrder.securityDepositNumber || '-'}</td>
                                                     </tr>
                                                     <tr>
+                                                        <td className="excel-label">SD Amount (₹)</td>
+                                                        <td className="excel-value font-mono font-bold text-emerald-900">₹{workOrder.securityDepositAmount?.toLocaleString('en-IN') || 0}</td>
+                                                        <td className="excel-label">SD Date</td>
+                                                        <td className="excel-value">{workOrder.securityDepositDate ? new Date(workOrder.securityDepositDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
+                                                        <td className="excel-label">ASD Type</td>
+                                                        <td className="excel-value">{workOrder.additionalSecurityDepositType || '-'}</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td className="excel-label">ASD Bank</td>
+                                                        <td className="excel-value">{workOrder.additionalSecurityDepositBankName || '-'}</td>
+                                                        <td className="excel-label">ASD Number</td>
+                                                        <td className="excel-value font-mono">{workOrder.additionalSecurityDepositNumber || '-'}</td>
+                                                        <td className="excel-label">ASD Amount (₹)</td>
+                                                        <td className="excel-value font-mono font-bold text-emerald-900">₹{workOrder.additionalSecurityDepositAmount?.toLocaleString('en-IN') || 0}</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td className="excel-label">ASD Date</td>
+                                                        <td className="excel-value">{workOrder.additionalSecurityDepositDate ? new Date(workOrder.additionalSecurityDepositDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
                                                         <td className="excel-label">File Sent On Date</td>
-                                                        <td className="excel-value w-[30%]">{workOrder.fileSentOnDate ? new Date(workOrder.fileSentOnDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
+                                                        <td className="excel-value">{workOrder.fileSentOnDate ? new Date(workOrder.fileSentOnDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) : '-'}</td>
                                                         <td className="excel-label">Potaka No.</td>
-                                                        <td className="excel-value w-[30%] font-mono">{workOrder.potakaNo || '-'}</td>
+                                                        <td className="excel-value font-mono">{workOrder.potakaNo || '-'}</td>
                                                     </tr>
                                                 </tbody>
                                             </table>
