@@ -16,6 +16,7 @@ import QueryFilterBar from '@/components/QueryFilterBar';
 import { withCurrentValue } from '@/lib/filterParams';
 import { getApprovedWorkFilterOptions } from '@/lib/referenceData';
 import { parsePagination, parseSort } from '@/lib/queryHelpers';
+import { hasApprovalForPackage, isWorkInPendingStage, type PendingStage } from '@/lib/pendingWorks';
 import type { ListPageSearchParams, Column } from '@/lib/types';
 
 import { auth } from '@/auth';
@@ -302,79 +303,38 @@ export default async function ApprovedWorksListPage({ searchParams }: Props) {
         const tenderByPkgId = new Map(allTenders.map(t => [t.packageId?.toString(), t]));
         const loaByTenderId = new Map(allLOAs.map(l => [l.tenderId?.toString(), l]));
 
+        const pendingStages = ['pending', 'pendingDTP', 'pendingTender', 'pendingProposal', 'pendingApproval', 'pendingLOA', 'pendingWorkOrder'];
+        const pendingCtx = {
+            pendingTSIds: globalPendingTSIds,
+            dtpPkgIds,
+            approvedDtpPkgIds,
+            tenderPkgIds,
+            tenderByPkgId,
+            approvalByTenderId,
+            loaTenderIds,
+            loaByTenderId,
+            woLoaIds,
+            workNameToPkgId,
+        };
         const filtered = allPotentialWorks.filter(w => {
+            const workId = w._id.toString();
             const safeName = normalizeString(w.workName as string);
             const pkgId = workNameToPkgId.get(safeName);
-            
-            if (params.filter === 'pending') {
-                return globalPendingTSIds.has(w._id.toString());
-            }
-            if (params.filter === 'preparedTS') {
-                return !globalPendingTSIds.has(w._id.toString());
-            }
-
-            if (params.filter === 'pendingPackage') {
-                const isPendingTS = globalPendingTSIds.has(w._id.toString());
-                return !isPendingTS && !pkgId;
-            }
-
-            // DTP logic: DTP is pending if TS is prepared but DTP is not approved
-            if (params.filter === 'pendingDTP') {
-                const isPendingTS = globalPendingTSIds.has(w._id.toString());
-                if (isPendingTS) return false;
-                return !pkgId || !approvedDtpPkgIds.has(pkgId);
-            }
+            if (params.filter === 'preparedTS') return !globalPendingTSIds.has(workId);
+            if (params.filter === 'pendingPackage') return !globalPendingTSIds.has(workId) && !pkgId;
             if (params.filter === 'preparedDTP') {
-                const isPendingTS = globalPendingTSIds.has(w._id.toString());
-                if (isPendingTS) return false;
-                return pkgId && approvedDtpPkgIds.has(pkgId);
+                const isPendingTS = globalPendingTSIds.has(workId);
+                return !isPendingTS && Boolean(pkgId && approvedDtpPkgIds.has(pkgId));
             }
-
-            if (!pkgId) return false;
-            
-            const hasDTP = dtpPkgIds.has(pkgId);
-            if (!hasDTP) return false;
-            if (params.filter === 'pendingTender') return !tenderPkgIds.has(pkgId);
-
-            const hasTender = tenderPkgIds.has(pkgId);
-            if (!hasTender) return false;
-            
-            const tender = tenderByPkgId.get(pkgId);
-            if (!tender) return false;
-            const tId = tender._id.toString();
-            const approval = approvalByTenderId.get(tId);
-            const isApprovalNotRequired = approval?.notRequired === true || (
-                (tender.estimatedAmount !== undefined && tender.estimatedAmount !== null)
-                    ? Number(tender.estimatedAmount) < 5000000
-                    : (tender.contractPrice !== undefined && Number(tender.contractPrice) < 5000000)
-            );
-            const hasProposalDate = isApprovalNotRequired || Boolean(tender.proposalDate) || Boolean(approval?.proposalDate);
-            const hasApproval = isApprovalNotRequired || Boolean(tender.tenderApprovalDate) || Boolean(approval?.tenderApprovalDate);
-
-            if (hasApproval) {
-                if (params.filter === 'pendingProposal') return false;
-                if (params.filter === 'pendingApproval') return false;
-
-                const hasLOA = loaTenderIds.has(tId);
-                if (params.filter === 'pendingLOA') return !hasLOA;
-                if (!hasLOA) return false;
-
-                if (params.filter === 'pendingWorkOrder') {
-                    const loa = loaByTenderId.get(tId);
-                    return loa ? !woLoaIds.has(loa._id.toString()) : false;
-                }
-                if (params.filter === 'workOrderGiven') {
-                    const loa = loaByTenderId.get(tId);
-                    return loa ? woLoaIds.has(loa._id.toString()) : false;
-                }
-            } else {
-                if (params.filter === 'pendingProposal') return !hasProposalDate;
-                if (!hasProposalDate) return false;
-
-                if (params.filter === 'pendingApproval') return !hasApproval;
-                return false;
+            if (params.filter === 'workOrderGiven') {
+                if (!pkgId || !hasApprovalForPackage(pkgId, pendingCtx)) return false;
+                const tId = String(pendingCtx.tenderByPkgId.get(pkgId)?._id);
+                const loa = pendingCtx.loaByTenderId.get(tId);
+                return Boolean(loa && pendingCtx.woLoaIds.has(String(loa._id)));
             }
-
+            if (pendingStages.includes(params.filter || '')) {
+                return isWorkInPendingStage(workId, w.workName as string, params.filter as PendingStage, pendingCtx, normalizeString);
+            }
             return true;
         });
 

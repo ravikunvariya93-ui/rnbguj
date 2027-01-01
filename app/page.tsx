@@ -11,6 +11,7 @@ import DataTable from '@/components/DataTable';
 import Badge, { toneForTenderStatus } from '@/components/ui/Badge';
 import SearchBar from '@/components/SearchBar';
 import PendingWorksYearFilter from '@/components/PendingWorksYearFilter';
+import { isWorkInPendingStage, type PendingStage, type PendingWorksContext } from '@/lib/pendingWorks';
 import { Search } from 'lucide-react';
 import { formatShortDate } from '@/lib/dateUtils';
 import { getScopedSubDivision } from '@/lib/access';
@@ -142,50 +143,17 @@ export default async function Home({ searchParams }: Props) {
         }
     });
 
-    const packagesWithDTP = new Set<string>();
-    (allDTPs as unknown as DtpDoc[]).forEach((dtp) => {
-        if (dtp.tsId) packagesWithDTP.add(String(dtp.tsId));
-    });
-
-    const packagesWithTender = new Set<string>();
-    (allTenders as unknown as TenderDoc[]).forEach((tender) => {
-        if (tender.packageId) packagesWithTender.add(String(tender.packageId));
-    });
-
-    const roadStructureWorkNames = new Set(
-        (allApprovedWorks as unknown as SearchApprovedWorkDoc[])
-            .map((work) => normalizeString(work.workName))
-            .filter(Boolean)
-    );
-    const isRoadOrStructurePackage = (pkg: PkgDoc) =>
-        ['Road', 'Structure'].includes(pkg.workType || '') ||
-        Boolean(pkg.works?.some((work) => work.workName && roadStructureWorkNames.has(normalizeString(work.workName))));
-
-    const hasValue = (value: unknown) => value !== null && value !== undefined;
-
-    const selectedYear = params.approvalYear?.trim() || '';
-    const approvalYearByWorkName = new Map<string, string>();
-    (allApprovedWorks as unknown as SearchApprovedWorkDoc[]).forEach((work) => {
-        const key = normalizeString(work.workName);
-        const year = String((work as { approvalYear?: unknown }).approvalYear || '').trim();
-        if (key && year) approvalYearByWorkName.set(key, year);
-    });
     const normalizedYear = (year: string) => year.trim() || 'Unspecified';
+    const selectedYear = params.approvalYear?.trim() || '';
+    const approvalYearOfWork = (work: SearchApprovedWorkDoc) =>
+        normalizedYear(String((work as { approvalYear?: unknown }).approvalYear || ''));
     const yearsOfApproval = [
-        ...Array.from(new Set(Array.from(approvalYearByWorkName.values()).map(normalizedYear)))
+        ...Array.from(new Set((allApprovedWorks as unknown as SearchApprovedWorkDoc[]).map(approvalYearOfWork)))
             .filter((year) => year !== 'Unspecified')
             .sort(),
         'Unspecified',
     ];
-    const packageApprovalYear = (pkg: PkgDoc): string => {
-        const names = [pkg.packageName, ...(pkg.works || []).map((work) => work.workName)].filter(Boolean) as string[];
-        for (const name of names) {
-            const year = approvalYearByWorkName.get(normalizeString(name));
-            if (year) return normalizedYear(year);
-        }
-        return 'Unspecified';
-    };
-    const matchesSelectedYear = (year: string) => !selectedYear || normalizedYear(year) === selectedYear;
+    const matchesSelectedYear = (year: string) => !selectedYear || year === selectedYear;
     const yearQuery = selectedYear ? `&approvalYear=${encodeURIComponent(selectedYear)}` : '';
 
     const approvalByTenderId = new Map(
@@ -193,95 +161,74 @@ export default async function Home({ searchParams }: Props) {
             .filter((approval) => approval.tenderId)
             .map((approval) => [String(approval.tenderId), approval])
     );
-    const approvalsWithProposal = new Set<string>();
-    const approvalsWithApproval = new Set<string>();
-    (allApprovals as unknown as ApprovalDoc[]).forEach((approval) => {
-        if (!approval.tenderId) return;
-        const tenderId = String(approval.tenderId);
-        if (hasValue(approval.proposalDate) || approval.notRequired === true) approvalsWithProposal.add(tenderId);
-        if (hasValue(approval.tenderApprovalDate) || approval.notRequired === true) approvalsWithApproval.add(tenderId);
+    const dtpPkgIds = new Set<string>();
+    const approvedDtpPkgIds = new Set<string>();
+    (allDTPs as unknown as DtpDoc[]).forEach((dtp) => {
+        if (!dtp.tsId) return;
+        const id = String(dtp.tsId);
+        dtpPkgIds.add(id);
+        if (dtp.dtpApprovalDate || (dtp.tenderAmount !== undefined && dtp.tenderAmount !== null)) approvedDtpPkgIds.add(id);
     });
-
-    const tenderIdsWithProposal = new Set<string>();
-    const tenderIdsWithApproval = new Set<string>();
-    const lowPriceTenderIds = new Set<string>();
-    const tenderIdsWithLoa = new Set<string>();
-    const tenderIdsWithWorkOrder = new Set<string>();
-    (allTenders as unknown as TenderDoc[]).forEach((tender) => {
-        const id = String(tender._id);
-        if (hasValue(tender.proposalDate)) tenderIdsWithProposal.add(id);
-        if (hasValue(tender.tenderApprovalDate)) tenderIdsWithApproval.add(id);
-        if (hasValue(tender.acceptanceLetterDate)) tenderIdsWithLoa.add(id);
-        if (hasValue(tender.workOrderDate)) tenderIdsWithWorkOrder.add(id);
-
-        const estimated = Number(tender.estimatedAmount);
-        const contractPrice = Number(tender.contractPrice);
-        if ((hasValue(tender.estimatedAmount) && estimated > 0 && estimated < 5000000) ||
-            (!hasValue(tender.estimatedAmount) && hasValue(tender.contractPrice) && contractPrice > 0 && contractPrice < 5000000)) {
-            lowPriceTenderIds.add(id);
-        }
-    });
-    const tendersApprovedForLoa = new Set([...tenderIdsWithApproval, ...approvalsWithApproval, ...lowPriceTenderIds]);
-
-    const loaIdsWithWorkOrder = new Set<string>();
-    (allWorkOrders as unknown as WorkOrderDoc[]).forEach((workOrder) => {
-        if (workOrder.loaId) loaIdsWithWorkOrder.add(String(workOrder.loaId));
-    });
-
+    const tenderPkgIds = new Set<string>();
+    const tenderByPkgId = new Map<string, TenderDoc>();
+    [...(allTenders as unknown as TenderDoc[])]
+        .sort((a, b) => Number(a.trialNo || 0) - Number(b.trialNo || 0))
+        .forEach((tender) => {
+            if (!tender.packageId) return;
+            const id = String(tender.packageId);
+            tenderPkgIds.add(id);
+            tenderByPkgId.set(id, tender);
+        });
+    const loaTenderIds = new Set<string>();
+    const loaByTenderId = new Map<string, LoaDoc>();
     (allLOAs as unknown as LoaDoc[]).forEach((loa) => {
         if (!loa.tenderId) return;
-        const tenderId = String(loa.tenderId);
-        tenderIdsWithLoa.add(tenderId);
-        if (loaIdsWithWorkOrder.has(String(loa._id))) tenderIdsWithWorkOrder.add(tenderId);
+        const id = String(loa.tenderId);
+        loaTenderIds.add(id);
+        loaByTenderId.set(id, loa);
     });
-
-    const packageById = new Map((allPackages as unknown as PkgDoc[]).map((pkg) => [String(pkg._id), pkg]));
-    const scopedTenders = (allTenders as unknown as TenderDoc[]).filter((tender) => {
-        const pkg = tender.packageId ? packageById.get(String(tender.packageId)) : null;
-        return Boolean(pkg && isRoadOrStructurePackage(pkg));
+    const woLoaIds = new Set<string>();
+    (allWorkOrders as unknown as WorkOrderDoc[]).forEach((workOrder) => {
+        if (workOrder.loaId) woLoaIds.add(String(workOrder.loaId));
     });
-    const requiresApproval = (tender: TenderDoc) => {
-        const estimated = Number(tender.estimatedAmount);
-        const contractPrice = Number(tender.contractPrice);
-        return (hasValue(tender.estimatedAmount) && estimated >= 5000000) ||
-            (!hasValue(tender.estimatedAmount) && (!hasValue(tender.contractPrice) || contractPrice >= 5000000));
+    const workNameToPkgId = new Map<string, string>();
+    (allPackages as unknown as PkgDoc[]).forEach((pkg) => {
+        (pkg.works || []).forEach((work) => {
+            if (work.workName) workNameToPkgId.set(normalizeString(work.workName), String(pkg._id));
+        });
+    });
+    const pendingCtx: PendingWorksContext = {
+        pendingTSIds,
+        dtpPkgIds,
+        approvedDtpPkgIds,
+        tenderPkgIds,
+        tenderByPkgId,
+        approvalByTenderId: approvalByTenderId as PendingWorksContext['approvalByTenderId'],
+        loaTenderIds,
+        loaByTenderId,
+        woLoaIds,
+        workNameToPkgId,
     };
 
-    const summaryStats = { tsPending: 0, dtpPending: 0, pendingTender: 0, pendingProposal: 0, pendingApproval: 0, pendingLoa: 0, pendingWorkOrder: 0 };
-    (allApprovedWorks as unknown as SearchApprovedWorkDoc[]).forEach((work) => {
-        if (pendingTSIds.has(work._id.toString()) &&
-            matchesSelectedYear(normalizedYear(String((work as { approvalYear?: unknown }).approvalYear || '')))) summaryStats.tsPending++;
-    });
-    summaryStats.dtpPending = (allPackages as unknown as PkgDoc[]).filter(
-        (pkg) => isRoadOrStructurePackage(pkg) && !packagesWithDTP.has(pkg._id.toString()) && matchesSelectedYear(packageApprovalYear(pkg))
-    ).length;
-    summaryStats.pendingTender = (allPackages as unknown as PkgDoc[]).filter(
-        (pkg) => isRoadOrStructurePackage(pkg) && !packagesWithTender.has(pkg._id.toString()) && matchesSelectedYear(packageApprovalYear(pkg))
-    ).length;
-    scopedTenders.forEach((tender) => {
-        if (tender.cancelled === true) return;
-        const pkg = tender.packageId ? packageById.get(String(tender.packageId)) : null;
-        if (!matchesSelectedYear(pkg ? packageApprovalYear(pkg) : '')) return;
-        const id = String(tender._id);
-        if (!hasValue(tender.proposalDate) && !approvalsWithProposal.has(id) && requiresApproval(tender)) summaryStats.pendingProposal++;
-        const approval = approvalByTenderId.get(id);
-        const hasProposal = hasValue(tender.proposalDate) || Boolean(approval && hasValue(approval.proposalDate));
-        const hasApproval = hasValue(tender.tenderApprovalDate) || Boolean(approval && hasValue(approval.tenderApprovalDate));
-        if (hasProposal && !hasApproval) summaryStats.pendingApproval++;
-        if (tendersApprovedForLoa.has(id) && !tenderIdsWithLoa.has(id)) summaryStats.pendingLoa++;
-        if (tenderIdsWithLoa.has(id) && !tenderIdsWithWorkOrder.has(id)) summaryStats.pendingWorkOrder++;
-    });
-
-    const approvedWorksLink = '/approved-works?workType=Road%2CStructure';
-    const summaryCards = [
-        { label: 'TS Pending', value: summaryStats.tsPending, href: `${approvedWorksLink}&filter=pending${yearQuery}`, tone: 'amber' as const },
-        { label: 'DTP Pending', value: summaryStats.dtpPending, href: `/packages?filter=pending_dtp&workType=Road%2CStructure${yearQuery}`, tone: 'amber' as const },
-        { label: 'Pending Tender', value: summaryStats.pendingTender, href: `/packages?filter=pending_tender&workType=Road%2CStructure${yearQuery}`, tone: 'amber' as const },
-        { label: 'Pending Proposal', value: summaryStats.pendingProposal, href: `/tenders?filter=pending_proposal&workType=Road%2CStructure${yearQuery}`, tone: 'amber' as const },
-        { label: 'Pending Approval', value: summaryStats.pendingApproval, href: `/tenders?filter=pending_approval&workType=Road%2CStructure${yearQuery}`, tone: 'amber' as const },
-        { label: 'Pending LOA', value: summaryStats.pendingLoa, href: `/tenders?filter=pending_loa&workType=Road%2CStructure${yearQuery}`, tone: 'amber' as const },
-        { label: 'Pending Work Order', value: summaryStats.pendingWorkOrder, href: `/tenders?filter=pending_work_order&workType=Road%2CStructure${yearQuery}`, tone: 'amber' as const }
+    const stageCards: { label: string; stage: PendingStage }[] = [
+        { label: 'TS Pending', stage: 'pending' },
+        { label: 'DTP Pending', stage: 'pendingDTP' },
+        { label: 'Pending Tender', stage: 'pendingTender' },
+        { label: 'Pending Proposal', stage: 'pendingProposal' },
+        { label: 'Pending Approval', stage: 'pendingApproval' },
+        { label: 'Pending LOA', stage: 'pendingLOA' },
+        { label: 'Pending Work Order', stage: 'pendingWorkOrder' },
     ];
+    const approvedWorksLink = '/approved-works?workType=Road%2CStructure';
+    const summaryCards = stageCards.map(({ label, stage }) => ({
+        label,
+        value: (allApprovedWorks as unknown as SearchApprovedWorkDoc[]).filter((work) =>
+            matchesSelectedYear(approvalYearOfWork(work)) &&
+            isWorkInPendingStage(work._id.toString(), work.workName, stage, pendingCtx, normalizeString)
+        ).length,
+        href: `${approvedWorksLink}&filter=${stage}${yearQuery}`,
+        tone: 'amber' as const,
+    }));
     const statToneClasses: Record<'amber', string> = {
         amber: 'border-amber-200 text-amber-700'
     };
@@ -603,7 +550,7 @@ export default async function Home({ searchParams }: Props) {
                         <div className="flex flex-col gap-1">
                             <h2 className="text-lg font-bold text-slate-800 tracking-tight">Pending Works Summary</h2>
                             <p className="text-xs text-slate-500 font-medium">
-                                Road and Structure works and packages only{selectedYear ? ` · Year of Approval: ${selectedYear}` : ''}
+                                Road and Structure approved works only{selectedYear ? ` · Year of Approval: ${selectedYear}` : ''}
                             </p>
                         </div>
                         <PendingWorksYearFilter years={yearsOfApproval} selectedYear={selectedYear} />
