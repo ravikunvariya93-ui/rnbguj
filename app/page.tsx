@@ -10,6 +10,7 @@ import ApprovedWork from '@/models/ApprovedWork';
 import DataTable from '@/components/DataTable';
 import Badge, { toneForTenderStatus } from '@/components/ui/Badge';
 import SearchBar from '@/components/SearchBar';
+import PendingWorksYearFilter from '@/components/PendingWorksYearFilter';
 import { Search } from 'lucide-react';
 import { formatShortDate } from '@/lib/dateUtils';
 import { getScopedSubDivision } from '@/lib/access';
@@ -24,6 +25,7 @@ interface Props {
         page?: string;
         limit?: string;
         search?: string;
+        approvalYear?: string;
         debugPerf?: string;
     }>;
 }
@@ -161,6 +163,25 @@ export default async function Home({ searchParams }: Props) {
 
     const hasValue = (value: unknown) => value !== null && value !== undefined;
 
+    const selectedYear = params.approvalYear?.trim() || '';
+    const approvalYearByWorkName = new Map<string, string>();
+    (allApprovedWorks as unknown as SearchApprovedWorkDoc[]).forEach((work) => {
+        const key = normalizeString(work.workName);
+        const year = String((work as { approvalYear?: unknown }).approvalYear || '').trim();
+        if (key && year) approvalYearByWorkName.set(key, year);
+    });
+    const yearsOfApproval = Array.from(new Set(approvalYearByWorkName.values())).sort();
+    const packageApprovalYear = (pkg: PkgDoc): string => {
+        const names = [pkg.packageName, ...(pkg.works || []).map((work) => work.workName)].filter(Boolean) as string[];
+        for (const name of names) {
+            const year = approvalYearByWorkName.get(normalizeString(name));
+            if (year) return year;
+        }
+        return '';
+    };
+    const matchesSelectedYear = (year: string) => !selectedYear || year === selectedYear;
+    const yearQuery = selectedYear ? `&approvalYear=${encodeURIComponent(selectedYear)}` : '';
+
     const approvalByTenderId = new Map(
         (allApprovals as unknown as ApprovalDoc[])
             .filter((approval) => approval.tenderId)
@@ -222,16 +243,19 @@ export default async function Home({ searchParams }: Props) {
 
     const summaryStats = { tsPending: 0, dtpPending: 0, pendingTender: 0, pendingProposal: 0, pendingApproval: 0, pendingLoa: 0, pendingWorkOrder: 0 };
     (allApprovedWorks as unknown as SearchApprovedWorkDoc[]).forEach((work) => {
-        if (pendingTSIds.has(work._id.toString())) summaryStats.tsPending++;
+        if (pendingTSIds.has(work._id.toString()) &&
+            matchesSelectedYear(String((work as { approvalYear?: unknown }).approvalYear || '').trim())) summaryStats.tsPending++;
     });
     summaryStats.dtpPending = (allPackages as unknown as PkgDoc[]).filter(
-        (pkg) => isRoadOrStructurePackage(pkg) && !packagesWithDTP.has(pkg._id.toString())
+        (pkg) => isRoadOrStructurePackage(pkg) && !packagesWithDTP.has(pkg._id.toString()) && matchesSelectedYear(packageApprovalYear(pkg))
     ).length;
     summaryStats.pendingTender = (allPackages as unknown as PkgDoc[]).filter(
-        (pkg) => isRoadOrStructurePackage(pkg) && !packagesWithTender.has(pkg._id.toString())
+        (pkg) => isRoadOrStructurePackage(pkg) && !packagesWithTender.has(pkg._id.toString()) && matchesSelectedYear(packageApprovalYear(pkg))
     ).length;
     scopedTenders.forEach((tender) => {
         if (tender.cancelled === true) return;
+        const pkg = tender.packageId ? packageById.get(String(tender.packageId)) : null;
+        if (!matchesSelectedYear(pkg ? packageApprovalYear(pkg) : '')) return;
         const id = String(tender._id);
         if (!hasValue(tender.proposalDate) && !approvalsWithProposal.has(id) && requiresApproval(tender)) summaryStats.pendingProposal++;
         const approval = approvalByTenderId.get(id);
@@ -244,13 +268,13 @@ export default async function Home({ searchParams }: Props) {
 
     const approvedWorksLink = '/approved-works?workType=Road%2CStructure';
     const summaryCards = [
-        { label: 'TS Pending', value: summaryStats.tsPending, href: `${approvedWorksLink}&filter=pending`, tone: 'amber' as const },
-        { label: 'DTP Pending', value: summaryStats.dtpPending, href: '/packages?filter=pending_dtp&workType=Road%2CStructure', tone: 'amber' as const },
-        { label: 'Pending Tender', value: summaryStats.pendingTender, href: '/packages?filter=pending_tender&workType=Road%2CStructure', tone: 'amber' as const },
-        { label: 'Pending Proposal', value: summaryStats.pendingProposal, href: '/tenders?filter=pending_proposal&workType=Road%2CStructure', tone: 'amber' as const },
-        { label: 'Pending Approval', value: summaryStats.pendingApproval, href: '/tenders?filter=pending_approval&workType=Road%2CStructure', tone: 'amber' as const },
-        { label: 'Pending LOA', value: summaryStats.pendingLoa, href: '/tenders?filter=pending_loa&workType=Road%2CStructure', tone: 'amber' as const },
-        { label: 'Pending Work Order', value: summaryStats.pendingWorkOrder, href: '/tenders?filter=pending_work_order&workType=Road%2CStructure', tone: 'amber' as const }
+        { label: 'TS Pending', value: summaryStats.tsPending, href: `${approvedWorksLink}&filter=pending${yearQuery}`, tone: 'amber' as const },
+        { label: 'DTP Pending', value: summaryStats.dtpPending, href: `/packages?filter=pending_dtp&workType=Road%2CStructure${yearQuery}`, tone: 'amber' as const },
+        { label: 'Pending Tender', value: summaryStats.pendingTender, href: `/packages?filter=pending_tender&workType=Road%2CStructure${yearQuery}`, tone: 'amber' as const },
+        { label: 'Pending Proposal', value: summaryStats.pendingProposal, href: `/tenders?filter=pending_proposal&workType=Road%2CStructure${yearQuery}`, tone: 'amber' as const },
+        { label: 'Pending Approval', value: summaryStats.pendingApproval, href: `/tenders?filter=pending_approval&workType=Road%2CStructure${yearQuery}`, tone: 'amber' as const },
+        { label: 'Pending LOA', value: summaryStats.pendingLoa, href: `/tenders?filter=pending_loa&workType=Road%2CStructure${yearQuery}`, tone: 'amber' as const },
+        { label: 'Pending Work Order', value: summaryStats.pendingWorkOrder, href: `/tenders?filter=pending_work_order&workType=Road%2CStructure${yearQuery}`, tone: 'amber' as const }
     ];
     const statToneClasses: Record<'amber', string> = {
         amber: 'border-amber-200 text-amber-700'
@@ -569,9 +593,14 @@ export default async function Home({ searchParams }: Props) {
 
                 {/* Pending Works Summary */}
                 <div className="bg-white p-6 shadow-sm rounded-xl border border-slate-100 space-y-4">
-                    <div className="flex flex-col gap-1">
-                        <h2 className="text-lg font-bold text-slate-800 tracking-tight">Pending Works Summary</h2>
-                        <p className="text-xs text-slate-500 font-medium">Road and Structure works and packages only</p>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex flex-col gap-1">
+                            <h2 className="text-lg font-bold text-slate-800 tracking-tight">Pending Works Summary</h2>
+                            <p className="text-xs text-slate-500 font-medium">
+                                Road and Structure works and packages only{selectedYear ? ` · Year of Approval: ${selectedYear}` : ''}
+                            </p>
+                        </div>
+                        <PendingWorksYearFilter years={yearsOfApproval} selectedYear={selectedYear} />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                         {summaryCards.map((card) => (
