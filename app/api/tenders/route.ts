@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import '@/models/Package';
 import '@/models/TechnicalSanction';
 import Tender from '@/models/Tender';
@@ -13,6 +14,7 @@ export const POST = withApi(async (_ctx, request: Request) => {
         return badRequest('Valid Package ID is required');
     }
     const tender = await createTender(body);
+    if (tender.packageId) revalidateTag(`package-detail:${tender.packageId}`);
     return created(tender);
 });
 

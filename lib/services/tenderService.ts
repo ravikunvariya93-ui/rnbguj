@@ -4,6 +4,16 @@ import DTP from '@/models/DTP';
 
 type DtpFilter = Parameters<typeof DTP.findOne>[0];
 
+/** Sync the Tender's estimated (tender) amount back to the package's DTP record. */
+export async function syncDtpTenderAmount(packageId: unknown, estimatedAmount: unknown): Promise<void> {
+    const amount = Number(estimatedAmount);
+    if (!packageId || !Number.isFinite(amount) || amount <= 0) return;
+    await DTP.updateOne(
+        { tsId: { $in: [packageId, String(packageId)] } } as unknown as Parameters<typeof DTP.updateOne>[0],
+        { $set: { tenderAmount: amount } }
+    );
+}
+
 export interface CreateTenderInput {
   packageId: string;
   estimatedAmount?: number | string | null;
@@ -33,6 +43,9 @@ export async function createTender(input: CreateTenderInput) {
       { $set: { notRequired: true } },
       { upsert: true, new: true },
     );
+  }
+  if (tender.estimatedAmount !== undefined && tender.estimatedAmount !== null) {
+    await syncDtpTenderAmount(tender.packageId, tender.estimatedAmount);
   }
   return tender;
 }

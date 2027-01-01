@@ -1,5 +1,7 @@
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/db';
+import { syncDtpTenderAmount } from '@/lib/services/tenderService';
 import Tender from '@/models/Tender';
 import LOA from '@/models/LOA';
 import Approval from '@/models/Approval';
@@ -56,6 +58,11 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
                 );
             }
         }
+
+        if (tender.estimatedAmount !== undefined && tender.estimatedAmount !== null) {
+            await syncDtpTenderAmount(tender.packageId, tender.estimatedAmount);
+        }
+        if (tender.packageId) revalidateTag(`package-detail:${tender.packageId}`);
 
         return NextResponse.json({ success: true, data: tender });
     } catch (error: unknown) {
