@@ -31,6 +31,11 @@ All tokens live in `app/globals.css` (`:root` and `@theme inline`). Tailwind's `
 | Ledger input | `--refund-field-bg` | `oklch(1 0 0 / 0.96)` |
 | Ledger derived input | `--refund-field-readonly-bg` | `oklch(0.978 0.008 240)` |
 | Ledger input border | `--refund-field-border` | `var(--table-border)` |
+| Package tab track | `--table-label-bg` | `oklch(0.978 0.005 245)` |
+| Package tab hover | `--tab-hover` | `var(--refund-row-hover)` |
+| Package tab active surface | `--tab-active-bg` | `var(--glass-bg-strong)` |
+| Package tab active text | `--tab-text-active` | `var(--color-emerald-900)` |
+| Package tab indicator | `--tab-indicator` | `var(--brand)` |
 
 Accent scale: `--color-emerald-50` `oklch(0.99 0.008 240)` → `950` `oklch(0.22 0.06 256)`. Neutral scale: `--color-slate-50` `oklch(0.978 0.008 240)` → `950` `oklch(0.15 0.018 258)`; `gray-*` aliases `slate-*`.
 
@@ -57,6 +62,7 @@ Light-only strategy. White canvas, white sidebar, and white glass cards with a l
 ## Component tokens
 
 - Card radius `--refund-radius-card` `1rem`; control radius `--refund-radius-control` `0.5rem` on inputs, selects, action buttons, and form buttons.
+- Package lifecycle tabs (`.pkg-tabs`): `--tab-radius` `0.5rem` rail, `--table-label-bg` track, active `--tab-active-bg` with `--glass-shadow`, 2px `--tab-indicator` underline sliding via `transform` only, roving `tabIndex` with arrow/Home/End keys.
 - Ledger surface uses `--glass-bg`, `--glass-border`, `--glass-blur`, `--glass-shadow`, with a `--table-label-bg` header row and `--table-border` hairlines instead of nested panels.
 - Focus ring: `2px solid var(--brand)` with `2px` offset on `:focus-visible` (`1px` offset on ledger inputs).
 - Mobile (<640px): ledger table reflows into label-over-value rows using `data-label`; no horizontal scroll.
@@ -70,7 +76,8 @@ Light-only strategy. White canvas, white sidebar, and white glass cards with a l
 ## Motion
 
 - `150ms ease` color transitions on ledger rows and actions.
-- `@media (prefers-reduced-motion: reduce)` collapses animation and transition durations to `0.01ms` app-wide.
+- Package tabs: `--tab-motion` `220ms cubic-bezier(0.22, 1, 0.36, 1)` for the sliding `transform` indicator, `--tab-enter` `180ms cubic-bezier(0.22, 1, 0.36, 1)` for the panel fade/rise (`pkgTabEnter`).
+- `@media (prefers-reduced-motion: reduce)` collapses animation and transition durations to `0.01ms` app-wide and disables tab motion.
 
 **Not yet tokenized:** the `150ms` duration literal.
 

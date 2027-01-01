@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { 
@@ -663,6 +663,8 @@ export default function PackageDetailClient({
     const [editingSection, setEditingSection] = useState<SectionType | null>(null);
     const [activeTab, setActiveTab] = useState<PackageTab>('Package');
     const [loading, setLoading] = useState(false);
+    const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+    const [tabIndicator, setTabIndicator] = useState({ x: 0, width: 0 });
 
     useEffect(() => {
         const tab = new URLSearchParams(window.location.search).get('tab');
@@ -670,6 +672,38 @@ export default function PackageDetailClient({
             setActiveTab(tab as PackageTab);
         }
     }, []);
+
+    useEffect(() => {
+        const updateIndicator = () => {
+            const btn = tabRefs.current[activeTab];
+            if (btn) setTabIndicator({ x: btn.offsetLeft, width: btn.offsetWidth });
+        };
+        updateIndicator();
+        window.addEventListener('resize', updateIndicator);
+        return () => window.removeEventListener('resize', updateIndicator);
+    }, [activeTab]);
+
+    const selectTab = (tab: PackageTab) => {
+        setActiveTab(tab);
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', tab);
+        window.history.replaceState({}, '', url.toString());
+    };
+
+    const handleTabsKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        const current = PACKAGE_TABS.indexOf(activeTab);
+        let next = current;
+        if (e.key === 'ArrowRight') next = (current + 1) % PACKAGE_TABS.length;
+        else if (e.key === 'ArrowLeft') next = (current - 1 + PACKAGE_TABS.length) % PACKAGE_TABS.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = PACKAGE_TABS.length - 1;
+        else return;
+        e.preventDefault();
+        const tab = PACKAGE_TABS[next];
+        selectTab(tab);
+        tabRefs.current[tab]?.focus();
+        tabRefs.current[tab]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
 
     // Toast notification state
     const [toast, setToast] = useState<{ visible: boolean; type: 'success' | 'error'; message: string }>({
@@ -2377,32 +2411,38 @@ export default function PackageDetailClient({
             )}
 
             {/* Section tabs */}
-            <div className="flex gap-1.5 overflow-x-auto border-b border-slate-200 mb-4 screen-only" role="tablist">
+            <div
+                className="pkg-tabs screen-only"
+                role="tablist"
+                aria-label="Package lifecycle sections"
+                onKeyDown={handleTabsKeyDown}
+            >
                 {PACKAGE_TABS.map((tab) => (
                     <button
                         key={tab}
+                        ref={(el) => { tabRefs.current[tab] = el; }}
                         type="button"
                         role="tab"
                         aria-selected={activeTab === tab}
-                        onClick={() => {
-                            setActiveTab(tab);
-                            const url = new URL(window.location.href);
-                            url.searchParams.set('tab', tab);
-                            window.history.replaceState({}, '', url.toString());
-                        }}
-                        className={`shrink-0 px-3.5 py-2 text-xs font-bold rounded-t-xl border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
-                            activeTab === tab
-                                ? 'border-emerald-600 text-emerald-800 bg-emerald-50'
-                                : 'border-transparent text-slate-500 hover:text-emerald-700 hover:bg-slate-50'
-                        }`}
+                        tabIndex={activeTab === tab ? 0 : -1}
+                        onClick={() => selectTab(tab)}
+                        className="pkg-tabs__btn"
                     >
                         {tab}
                     </button>
                 ))}
+                <span
+                    aria-hidden="true"
+                    className="pkg-tabs__indicator"
+                    style={{
+                        transform: `translateX(${tabIndicator.x}px) scaleX(${tabIndicator.width})`,
+                        opacity: tabIndicator.width ? 1 : 0,
+                    }}
+                />
             </div>
 
             {/* TAB CONTENT */}
-            <div className="space-y-5">
+            <div key={activeTab} className="pkg-tab-panel space-y-5">
 
                 {/* 1. Package Identification & Works */}
                 {activeTab === 'Package' && (
