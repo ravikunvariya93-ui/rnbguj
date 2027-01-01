@@ -116,6 +116,7 @@ export default async function Home({ searchParams }: Props) {
     const {
         allPackages,
         allApprovedWorks,
+        allApprovedWorksGlobal,
         allTechnicalSanctions,
         allDTPs,
         allTenders,
@@ -134,7 +135,7 @@ export default async function Home({ searchParams }: Props) {
     });
 
     const pendingTSIds = new Set<string>();
-    (allApprovedWorks as unknown as SearchApprovedWorkDoc[]).forEach((work) => {
+    (allApprovedWorksGlobal as unknown as SearchApprovedWorkDoc[]).forEach((work) => {
         const safeName = normalizeString(work.workName);
         if (tsCountMap[safeName] > 0) {
             tsCountMap[safeName]--;
@@ -156,11 +157,15 @@ export default async function Home({ searchParams }: Props) {
     const matchesSelectedYear = (year: string) => !selectedYear || year === selectedYear;
     const yearQuery = selectedYear ? `&approvalYear=${encodeURIComponent(selectedYear)}` : '';
 
-    const approvalByTenderId = new Map(
-        (allApprovals as unknown as ApprovalDoc[])
-            .filter((approval) => approval.tenderId)
-            .map((approval) => [String(approval.tenderId), approval])
-    );
+    const approvalByTenderId = new Map<string, ApprovalDoc>();
+    (allApprovals as unknown as ApprovalDoc[]).forEach((approval) => {
+        if (!approval.tenderId) return;
+        const key = String(approval.tenderId);
+        const existing = approvalByTenderId.get(key);
+        if (!existing || (!existing.tenderApprovalDate && approval.tenderApprovalDate)) {
+            approvalByTenderId.set(key, approval);
+        }
+    });
     const dtpPkgIds = new Set<string>();
     const approvedDtpPkgIds = new Set<string>();
     (allDTPs as unknown as DtpDoc[]).forEach((dtp) => {
